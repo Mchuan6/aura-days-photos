@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import Security // Keychain（SecItem* / kSecClass 等）必须显式引入，否则编译报找不到符号
 
 /// 全 App 唯一数据源：倒数日 + 文案 + API 状态，全部本地持久化。
 /// 照片本身不进 UserDefaults：自定义背景图存 Documents，模型只记文件名。
