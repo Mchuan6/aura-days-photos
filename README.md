@@ -1,90 +1,60 @@
-# 奥拉时光 Aura Days & Photos
+# 奥拉时光 · Aura 2.0
 
-iOS 27 风格 Hyper-Glass（超透水晶玻璃）倒数日 + 智能相册 App。
-**白底 #FFFFFF / 雾面 #FAFAFC**，iOS 17+ 原生 SwiftUI，零第三方依赖。
+原生 SwiftUI 的日子与照片收藏 App。最低 **iOS 17**，**Xcode 16.4**，无第三方运行依赖，Bundle ID 保持 `com.chuan.auradays`。
 
-> 视觉方向：白底、克制、优雅。所有次要功能收进右上角 `...` 菜单，页面上不留冗余按钮。
-> 上一版你否定的“太丑 / 单相册”问题已按你的要求改了：白底 + 倒数日 + 相册，两个功能都是玻璃效果。
+## 这次升级
 
-## 三个页面（按需求文档 1:1 实现）
+- **日子**：雾面玻璃界面、落日山峦封面、大字倒数、四类筛选、搜索、排序、置顶；新建与编辑共用表单，支持倒数日、正数日与每年纪念日。
+- **Q 弹交互**：按压缩放回弹、Dock 选中胶囊流动、图标弹跳、分层入场、数字过渡、照片卡组拖动与轻触反馈。遵守系统“减少动态效果”“减少透明度”；触感可关闭。
+- **回忆**：系统照片选择器每次最多导入 20 张，真实本地照片瀑布流、命名、收藏、关联日子、名称搜索、按导入时间排序、按日子分组、分享、删除本机副本。删除日子保留照片。
+- **光影工坊**：Core Image 原片 / 柔光 / 落日 / 胶片 / 黑白，浓度调节、原片对比、另存到回忆；通过系统分享面板导出照片。无需 Key 或网络。
+- **AI**：DeepSeek 文案失败后尝试 OpenAI，再失败使用符合当前日子的本地文案。OpenAI 照片建议在发送前确认，返回文字建议。密钥只存钥匙串，状态表示“已配置”。
+- **提醒**：真正接入系统本地通知，编辑/删除同步更新；支持自选时间，每年纪念日按年重复。用户关闭权限时提示，不假装已连通。
+- **我的**：浅色 / 深色 / 跟随系统、触感设置、JSON 日子备份导入导出；真实日子与照片数量，所有入口都有实际动作。
+- **基础修复**：保留 v1 日子数据；清空日子后不再恢复示例；搜索包含置顶日子；正数日使用开始日期；过期日不再永远显示 0；文案按事件分别保存；缩图解码、40 MB 图片缓存、后台调色与 JPEG 编码；补齐真实 AppIcon。
 
-| 页面 | 内容 |
-|---|---|
-| **首页 · 奥拉倒数日** | 标题 + API 状态点（● GPT & DeepSeek 已连接）/ `+` / `...`；胶囊玻璃搜索框；置顶 Hero 大卡：自定义背景图（PhotosPicker 长按/点“自定义背景”换图）、巨大 3D 水晶数字 `14天`、逐秒计时胶囊 `08 时 : 32 分 : 15 秒`、目标日期、紫色渐变玻璃进度条“最后 14 天”；倒数列表：毕业 45 天 / 妈妈生日 8 天 / 在一起 1000 天已过 128 天 / 考研 92 天，带微型叠放照片 |
-| **详情页 · 离别倒数** | 返回 / 标题 / 分享 / `...`；同款 Hero；**AI 时光私语卡片**：需求文档原版伤感文案，底部只留“换一篇文案”+“倾诉此刻心情… ⚡重新生成”；**扑克牌扇形相册**：4 张牌（离别车票 T-45 / 最后的合影 T-20 / 塞纳河雨夜 T-14 / 整理行囊 T-10）+ 右侧 `+32张` 卡堆，横向滑拨最上层牌沉到底部；里程碑时间轴 T-90 / T-30 / T-14（进行中）/ T-0 |
-| **相册页 · 智能流光相册** | `● DeepSeek & GPT-4o 语义索引`；语音/自然语言搜索框；AI 智能聚类（塞纳河黄昏 / 街角咖啡 / 雨后巴黎 / 车站送别，非对称流光卡片，不是 iOS 九宫格）；标签 `#离别倒计时 #时光记忆 #巴黎电影感`；底部 AI 修图条 + “智能消除 / 生成式扩图”芯片 |
-| **底部 Dock** | 悬浮玻璃胶囊：倒数日 / 智能相册 / AI 修图 / 我的 |
+首次安装提供 5 个日子示例，日期立即保存，随后会随时间自然变化。首页 `… → 移除示例日子` 可删除它们，编辑过的示例会变成正式日子。相册从空白开始，不显示虚构的照片或 AI 聚类。
 
-## AI 接入（`AIService.swift`）
+## 本地运行
 
-| 模型 | 用途 | 接口 |
-|---|---|---|
-| **DeepSeek-R1** `deepseek-reasoner` | 伤感文案生成、照片语义聚类 | `https://api.deepseek.com/v1/chat/completions`，解析 `reasoning_content` 之外的最终 `content` |
-| **GPT-4o Vision** `gpt-4o` | AI 修图（传图 + 自然语言指令）、倒数海报文案 | `https://api.openai.com/v1/chat/completions`，`image_url` 传 base64 图 |
-
-- Key 在 App 内填：任一页右上角 `...` → **API 设置**，或“我的”→ API 设置。
-- **Key 只进系统钥匙串（`KeychainStore`），不进代码、不进 UserDefaults、不进日志。** 没填 Key 也能用：文案走本地示例兜底，修图会提示先填 Key。
-- 文案优先 DeepSeek-R1，失败自动换 GPT-4o，再失败用本地示例，绝不卡住。
-
-## 项目结构
-
-```
-AuraDaysPhotos/
-├── AuraDaysPhotos.xcodeproj/   # 手写 project.pbxproj，可用 xcodebuild 编译
-├── AuraDaysPhotos/
-│   ├── AuraDaysPhotosApp.swift # App 入口（强制浅色白底）
-│   ├── Models.swift            # 倒数日 / 照片 / 聚类 / 里程碑 / 示例数据
-│   ├── Theme.swift             # Hyper-Glass 规范：ultraThinMaterial + 0.5px 彩虹描边 + 柔和阴影
-│   ├── Store.swift             # 唯一数据源 + Keychain（本地持久化）
-│   ├── AIService.swift         # DeepSeek-R1 + GPT-4o Vision（OpenAI 兼容接口）
-│   ├── ImageStore.swift        # 自定义背景图存 Documents + Hero 渐变占位
-│   ├── ContentView.swift       # 悬浮玻璃 Dock + 我的
-│   ├── HomeView.swift          # 页面 1：首页倒数空间（逐秒计时器）
-│   ├── EventDetailView.swift   # 页面 2：AI 文案 + 扑克牌扇形相册 + 里程碑
-│   ├── AlbumView.swift         # 页面 3：智能聚类相册 + AI 修图条
-│   ├── AIEditView.swift        # AI 修图页（选图 / 指令 / 一键生成）
-│   ├── AddEventView.swift      # 新建倒数日 + API 设置（玻璃表单）
-│   ├── Info.plist
-│   └── Assets.xcassets/        # AppIcon + AccentColor（紫）
-└── .github/workflows/ios.yml   # 云端 Mac 编译未签名 .ipa（和圣诞树同一套路）
-```
-
-Bundle ID：`com.chuan.auradays`，最低 iOS 17.0。
-
-## 示例数据说明（重要）
-
-示例日期按“今天 + N 天”生成，所以无论哪天打开，首页永远是 **14 / 45 / 8 / 92 天**，和需求文档的数字一致。
-巴黎示例对应的真实目标日是 **2027-07-15**，正式使用时在 `+ 新建` 里选真实日期即可，代码在 `Models.swift` 的 `SampleData` 里有注释。
-
-照片目前是渐变占位（没捆绑任何网络图片）：Hero 背景点“自定义背景”选真照片；相册聚类正式版接 PhotoKit 真实照片，按“时间河流”错落排布。
-
-## 推送到 GitHub（和圣诞树一样，没有 Mac 也能打包）
+用 Mac 打开 `AuraDaysPhotos.xcodeproj`，选择 `AuraDaysPhotos` Scheme 和 iOS 17+ 模拟器运行。真机运行时在 Signing & Capabilities 选择自己的开发团队。
 
 ```bash
-cd AuraDaysPhotos
-git init
-git add .
-git commit -m "Aura Days & Photos v1"
-git branch -M main
-git remote add origin https://github.com/<用户名>/aura-days-photos.git
-git push -u origin main
+python3 scripts/validate_project.py
+swift test
+xcodebuild -project AuraDaysPhotos.xcodeproj \
+  -scheme AuraDaysPhotos -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build-simulator CODE_SIGNING_ALLOWED=NO build
 ```
 
-> 注意：和圣诞树那次一样，`.github/workflows/ios.yml` 如果用网页上传，GitHub App 可能无权创建 workflow 文件，需要在网页上手动创建一次（不要嵌套成 `ios.yml/ios.yml`）。
-> 另外 AppIcon 的 PNG 是二进制文件，走不了这次的文本推送：本地 `AppIcon.appiconset/Contents.json` 已临时改成空 images（否则云端编译会因缺图报错），图标不影响编译。建仓后在网页上把本地的 `AppIcon-1024.png` 拖进 `AuraDaysPhotos/Assets.xcassets/AppIcon.appiconset/`，再把 Contents.json 改回带 `{"filename": "AppIcon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}` 的那一项即可。
-> 推送后打开仓库 → **Actions** → 等 `Build unsigned IPA` 跑完 → 下载 `AuraDaysPhotos-unsigned` → 自签名安装（AltStore / Sideloadly，和圣诞树同一套流程）。
+`Package.swift` 仅用于 Foundation 核心测试；App 仍由 Xcode 项目构建，不要把 Swift Package 当成 iOS App 打开。
 
-本地有 Mac 时：`open AuraDaysPhotos.xcodeproj`，选真机或模拟器运行。
+## GitHub Actions 打包
 
-## 明确不做的（v1）
+`.github/workflows/ios.yml` 在 main、upgrade/** 分支提交、PR 和手动运行时执行：
 
-- 全系统玻璃注入：侧载 App 改不了锁屏/主屏幕/控制中心，那是越狱的地盘，和之前聊过的一样。
-- 像素级 AI 重绘出图：v1 的 GPT-4o Vision 通路已通（发图 + 指令 → 返回修图方案），真正的像素重绘建议接 Replicate / fal.ai 的图像模型，接口形状相同，换 baseURL 与 model 即可。
-- 语音搜索、本地通知提醒：入口已留好（搜索框 mic 按钮、新建页提醒开关），v1.1 接 Speech / UNUserNotificationCenter。
-- 家人共享、多设备同步：需要后端 / CloudKit，留作 v2。
+1. 校验工程与资源，并运行 13 项核心回归测试。
+2. 构建 iOS 模拟器 App，启动并上传原生首页截图 `native-simulator-preview`。
+3. 构建 Release 真机 App，上传 `AuraDaysPhotos-2.0-unsigned`，包含未签名 IPA。
+4. 上传构建日志，便于定位问题。
 
-## 验证说明（诚实版）
+未签名 IPA 需自行签名安装。当前交付不包含签名证书，也没有替你上传 App Store。
 
-- 本机是 Linux、没有 Xcode，**没有真正跑过 `xcodebuild`**，无法保证一次编译通过。
-- 已做的检查：全部 Swift 文件括号/结构人工核对、文件与 `project.pbxproj` 引用逐一对齐（12 个 Swift 文件）、`Info.plist` / `Assets.xcassets` / `ios.yml` 格式校验、AppIcon PNG 真实生成。
-- 首次在 GitHub Actions 上编译如报错，把 Actions 日志贴回来，按报错逐项修。最可能出问题的地方：手写 `project.pbxproj`、`.glassEffect` 未用（刻意只用 `ultraThinMaterial` 保 iOS 18 兼容）、`PhotosPicker` / `ShareSheet` 的 API 细节。
+## 数据与权限
+
+日子沿用 `aura.events.v1`，照片索引用 `aura.photos.v2`，图片放在 App Documents。照片经选择器授权后导入缩放至最长边 2400 px 的本机 JPEG 副本，保留方向，**不是原始分辨率、EXIF 或 Live Photo 备份**。滚动缩略图按需解码，调色不覆盖原片。
+
+JSON 备份仅包含日子元数据，**不包含照片文件、文案或 API Key**。导入按 ID 合并，保留已有日子，清除外部封面引用、置顶标记并关闭导入项提醒，需重新编辑开启。卸载 App 会删除 App 的本机照片与日子，重要照片请另行导出。
+
+AI 为可选功能。只有主动生成文案，或确认提交照片建议时才调用对应服务；可能产生服务费用。联网文案会发送事件名称、日期、备注、照片数量和输入心情；照片建议会发送所选照片与输入文字。API 响应正文不写入错误提示或日志。
+
+每年纪念日的 2 月 29 日在非闰年显示为 3 月 1 日。通知使用当前计算后的月日创建重复提醒，并在 App 再次进入前台时更新；跨闰年且长期不打开 App 时，这类特殊提醒日期可能需重新打开 App 校正。通知还受系统权限、专注模式、通知数量限制影响。
+
+## 验证范围
+
+此次工作环境为 Linux。**已实际执行**：13 项 Swift 核心测试、Swift 编译器全部源文件语法解析、工程资源一致性检查、OpenStep 工程格式解析、plist / JSON / YAML / scheme 校验、diff 检查。
+
+**尚未执行**：iOS SDK 类型检查、Mac 构建、模拟器交互与真机验收、真实密钥的联网调用。已配置 Mac CI 构建与启动截图，但交付时未推送远端，因此没有宣称 CI 已通过，也未生成 IPA。
+
+详见 [验收清单](docs/ACCEPTANCE.md) 和 [本次验证记录](docs/VALIDATION.md)。

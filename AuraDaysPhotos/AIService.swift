@@ -1,49 +1,45 @@
 import Foundation
 import UIKit
 
-/// DeepSeek-R1 + GPT-4o 接入层（OpenAI 兼容的 /v1/chat/completions）。
-/// - DeepSeek-R1：推理与情感生成、图像语义归档。`reasoning_content` 会被解析出来，
-///   只取最终文案给用户看，推理过程不展示。
-/// - GPT-4o Vision：AI 修图（局部修图 / 生成式扩图 / 电影质感调色）与倒数海报。
-/// - 没填 Key 时直接抛错，调用方用本地示例兜底；Key 绝不写进代码、日志和 UserDefaults。
+/// HTTPS text generation and optional OpenAI photo advice.
+/// No pixel generation, scene recognition or automatic semantic clustering is claimed.
 actor AIService {
     static let shared = AIService()
     private init() {}
 
-    private(set) var lastModelUsed = "DeepSeek-R1"
-
-    func modelUsed() -> String { lastModelUsed }
-
-    // MARK: - 1. 伤感文案（DeepSeek-R1 优先，GPT-4o 兜底）
+    // MARK: - 时光文案（DeepSeek 优先，OpenAI 兜底）
 
     func generateSentimentalCopy(for event: CountdownEvent, mood: String = "") async throws -> String {
-        let days = max(0, event.daysRemaining)
+        let days = event.headlineDays
         let prompt = """
-        你是一位克制、诗意的中文散文作者。用户正在倒数“\(event.title)”（\(event.subtitle)），
-        目标 \(event.targetText)，还剩 \(days) 天，相册里有 \(event.photoCount) 张回忆照片。
+        你是一位克制、诗意的中文散文作者。用户正在记录“\(event.title)”（\(event.subtitle)），
+        目标 \(event.targetText)，\(event.statusLabel) \(days) 天，相册里有 \(event.photoCount) 张回忆照片。
         \(mood.isEmpty ? "" : "用户此刻的心情是：「\(mood)」请回应这份心情。")
-        请写一段 5 句左右的伤感文案：第一句点出还剩 \(days) 天，第二句写一个具体场景（河、雨、站台、咖啡），
-        后面写时间、相片与回不去的日子。不要鸡汤，不要感叹号堆砌，不要分段标题，直接给正文。
+        请写一段 3–5 句的温柔中文文案，语气契合事件，不要默认离别或悲伤。第一句点出\(event.statusLabel) \(days) 天，第二句写一个具体场景（河、雨、站台、咖啡），
+        后面写珍惜当下和记忆。不要鸡汤，不要感叹号堆砌，不要分段标题，直接给正文。
         """
         // 先 DeepSeek-R1（reasoning 强，情感共鸣好），失败再试 GPT-4o。
         if !KeychainStore.shared.read("deepseek_api_key").isEmpty {
-            lastModelUsed = "DeepSeek-R1"
-            return try await chat(
-                baseURL: "https://api.deepseek.com/v1/chat/completions",
-                apiKey: KeychainStore.shared.read("deepseek_api_key"),
-                model: "deepseek-reasoner",
-                system: "你擅长用具体意象写克制的伤感散文。",
-                user: prompt,
-                temperature: 0.9
-            )
+            do {
+                return try await chat(
+                    baseURL: "https://api.deepseek.com/v1/chat/completions",
+                    apiKey: KeychainStore.shared.read("deepseek_api_key"),
+                    model: "deepseek-reasoner",
+                    system: "你擅长用具体意象写温柔、克制的生活散文。",
+                    user: prompt,
+                    temperature: 0.9
+                )
+            } catch {
+                try Task.checkCancellation()
+                guard !KeychainStore.shared.read("openai_api_key").isEmpty else { throw error }
+            }
         }
         if !KeychainStore.shared.read("openai_api_key").isEmpty {
-            lastModelUsed = "GPT-4o"
             return try await chat(
                 baseURL: "https://api.openai.com/v1/chat/completions",
                 apiKey: KeychainStore.shared.read("openai_api_key"),
                 model: "gpt-4o",
-                system: "你擅长用具体意象写克制的伤感散文。",
+                system: "你擅长用具体意象写温柔、克制的生活散文。",
                 user: prompt,
                 temperature: 0.9
             )
@@ -51,24 +47,20 @@ actor AIService {
         throw AIError.noAPIKey
     }
 
-    // MARK: - 2. AI 修图指令（GPT-4o Vision：传图 + 自然语言指令）
+    // MARK: - 照片文字建议（GPT-4o Vision）
 
-    /// 返回模型给出的修图后图片 URL 或 base64（取决于服务端实现）。
-    /// v1 只做“发得出、收得到”的通路：把原图 base64 + 指令发给 GPT-4o，
-    /// 拿到返回的描述/图片后由调用方展示；真正的像素级重绘建议接 Replicate / fal.ai 的
-    /// 图像模型，接口形状相同，换 baseURL 与 model 即可。
-    func retouch(image: UIImage, instruction: String) async throws -> String {
+    /// Returns text advice; photos are sent only after the view's explicit submit confirmation.
+    func photoAdvice(image: UIImage, instruction: String) async throws -> String {
         guard let jpeg = image.jpegData(compressionQuality: 0.85) else { throw AIError.badImage }
         let base64 = jpeg.base64EncodedString()
         let key = KeychainStore.shared.read("openai_api_key")
         guard !key.isEmpty else { throw AIError.noAPIKey }
-        lastModelUsed = "GPT-4o Vision"
         let body: [String: Any] = [
             "model": "gpt-4o",
             "messages": [[
                 "role": "user",
                 "content": [
-                    ["type": "text", "text": "请按这条指令描述你会对这张照片做的修图，并给出可执行的修图参数（曝光、色温、裁剪、需要消除的物体、扩图方向）。指令：\(instruction)"],
+                    ["type": "text", "text": "请分析照片的光线、构图与色彩，给出简洁可操作的建议。你只能返回文字，不要声称已经修改图片。用户要求：\(instruction)"],
                     ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(base64)"]],
                 ],
             ]],
@@ -76,24 +68,6 @@ actor AIService {
         ]
         let data = try await post(url: "https://api.openai.com/v1/chat/completions", apiKey: key, body: body)
         return try parseContent(from: data)
-    }
-
-    // MARK: - 3. 语义聚类（DeepSeek：把照片描述分进“塞纳河黄昏 / 雨后巴黎…”这类簇）
-
-    func cluster(photoDescriptions: [String]) async throws -> [String] {
-        let key = KeychainStore.shared.read("deepseek_api_key")
-        guard !key.isEmpty else { throw AIError.noAPIKey }
-        lastModelUsed = "DeepSeek-R1"
-        return try await chat(
-            baseURL: "https://api.deepseek.com/v1/chat/completions",
-            apiKey: key,
-            model: "deepseek-chat",
-            system: "你是照片归档助手，只输出 JSON 数组，例如 [\"塞纳河黄昏\", \"雨后巴黎\"]。",
-            user: "把这些照片按场景与情绪聚成 3–5 个簇，只返回簇名 JSON 数组：\n" + photoDescriptions.joined(separator: "\n"),
-            temperature: 0.3
-        )
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-        .components(separatedBy: "\n")
     }
 
     // MARK: - 通用 chat completions
@@ -121,8 +95,10 @@ actor AIService {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 60
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw AIError.httpError(String(data: data, encoding: .utf8) ?? "HTTP error")
+        guard let http = response as? HTTPURLResponse else { throw AIError.emptyResponse }
+        guard (200...299).contains(http.statusCode) else {
+            // Do not surface response bodies, which can contain sensitive request information.
+            throw AIError.httpError(http.statusCode)
         }
         return data
     }
@@ -150,14 +126,19 @@ actor AIService {
 
     enum AIError: LocalizedError {
         case noAPIKey, badURL, badImage, emptyResponse
-        case httpError(String)
+        case httpError(Int)
         var errorDescription: String? {
             switch self {
             case .noAPIKey: return "未配置 API Key，请在右上角 … → API 设置里填写。"
             case .badURL: return "请求地址无效。"
             case .badImage: return "图片读取失败。"
             case .emptyResponse: return "模型返回为空，请重试。"
-            case .httpError(let s): return "请求失败：\(s.prefix(200))"
+            case .httpError(let code):
+                switch code {
+                case 401, 403: return "密钥无效或没有模型权限，请检查 AI 设置。"
+                case 429: return "调用额度不足或请求过于频繁，请稍后重试。"
+                default: return "AI 服务暂时不可用（HTTP \(code)），请稍后重试。"
+                }
             }
         }
     }

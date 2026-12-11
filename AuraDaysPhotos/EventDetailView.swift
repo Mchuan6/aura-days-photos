@@ -1,302 +1,163 @@
 import SwiftUI
-import PhotosUI
 
-/// 页面 2 · 详情页：离别倒数与扑克牌相册
-/// 顶部：返回 / 标题 / 分享 / ... ｜ Hero ｜ AI 伤感文案 ｜ 扑克牌扇形相册 ｜ 里程碑
 struct EventDetailView: View {
     @EnvironmentObject private var store: AuraStore
     @Environment(\.dismiss) private var dismiss
-    var event: CountdownEvent
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let event: CountdownEvent
     @State private var mood = ""
-    @State private var showAllPhotos = false
-    @State private var deck: [MemoryPhoto] = SampleData.deck
-    @State private var dragOffset: CGSize = .zero
+    @State private var showEdit = false
     @State private var showShare = false
-    @State private var heroPicker: PhotosPickerItem?
+    @State private var showAlbum = false
+    @State private var confirmDelete = false
+    @State private var activePhoto: SavedPhoto?
+    @State private var cardIndex = 0
+    @State private var drag: CGSize = .zero
+    private var current: CountdownEvent { store.events.first(where: { $0.id == event.id }) ?? event }
+    private var photos: [SavedPhoto] { store.photos.filter { $0.eventID == event.id } }
 
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 24) {
-                    hero
-                    aiCopyCard
-                    cardDeckSection
-                    milestonesSection
-                    Spacer(minLength: 40)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-            }
-            .navigationTitle("\(event.title) · 离别倒数")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    GlassIconButton(systemImage: "chevron.left") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 10) {
-                        GlassIconButton(systemImage: "square.and.arrow.up") { showShare = true }
-                        Menu {
-                            Button { showShare = true } label: { Label("分享倒数海报", systemImage: "square.and.arrow.up") }
-                            Button { store.pin(event); dismiss() } label: { Label("置顶到首页", systemImage: "pin.fill") }
-                            Button(role: .destructive) { store.deleteEvent(event); dismiss() } label: { Label("删除这个倒数日", systemImage: "trash") }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(Aura.ink)
-                                .frame(width: 38, height: 38)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().stroke(Aura.iridescent, lineWidth: 0.5))
+                VStack(alignment: .leading, spacing: 27) {
+                    EventHeroCard(event: current, photoCount: photos.count).auraEntrance()
+                    if current.kind != .elapsed && current.daysRemaining > 0 {
+                        LiveCountdown(target: Calendar.current.startOfDay(for: current.effectiveTarget)).auraEntrance(1)
+                    }
+                    if !current.subtitle.isEmpty {
+                        Text(current.subtitle).font(.subheadline).foregroundStyle(Aura.secondary).lineSpacing(5).padding(.horizontal, 4)
+                    }
+                    copyCard.auraEntrance(2)
+                    photoDeck.auraEntrance(3)
+                    milestones.auraEntrance(4)
+                }.auraPage().padding(.vertical, 15)
+            }.background(Aura.background).navigationTitle(current.title).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        HStack {
+                            Button { showShare = true } label: { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享这个日子")
+                            Menu {
+                                Button { showEdit = true } label: { Label("编辑日子", systemImage: "pencil") }
+                                Button { store.pin(current) } label: { Label("置顶到首页", systemImage: "pin") }
+                                Button(role: .destructive) { confirmDelete = true } label: { Label("删除日子", systemImage: "trash") }
+                            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel("更多日子操作")
                         }
                     }
                 }
-            }
-            .sheet(isPresented: $showShare) {
-                ShareSheet(text: "✈️ 离开巴黎 · 倒计时 \(max(0, event.daysRemaining))天\n目标: \(event.targetText)\n—— 奥拉时光 Aura Days")
-            }
-            .sheet(isPresented: $showAllPhotos) {
-                AlbumView().environmentObject(store)
-            }
-            .onChange(of: heroPicker) { _, item in
-                Task {
-                    guard let image = await ImageStore.image(from: item),
-                          let name = ImageStore.save(image) else { return }
-                    store.updateBackground(for: event.id, imageName: name)
+                .sheet(isPresented: $showEdit) { AddEventView(event: current) }
+                .sheet(isPresented: $showShare) {
+                    ShareSheet(items: ["\(current.emoji) \(current.title)\n\(current.statusLabel) \(current.headlineDays) 天\n\(current.targetText)\n\n\(store.copy(for: current))\n—— 奥拉时光"])
                 }
-            }
+                .sheet(isPresented: $showAlbum) { AlbumView(eventID: event.id, presentedAsSheet: true) }
+                .sheet(item: $activePhoto) { PhotoDetailView(photo: $0) }
+                .confirmationDialog("删除这个日子？关联照片会保留在回忆中。", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("删除日子", role: .destructive) { Task { await store.deleteEvent(current); dismiss() } }
+                }
         }
     }
-
-    // MARK: - Hero（同首页，全幅玻璃）
-
-    private var hero: some View {
-        ZStack(alignment: .topTrailing) {
-            HeroBackground(imageName: store.events.first(where: { $0.id == event.id })?.backgroundImageName ?? event.backgroundImageName)
-            LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.28)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 8) {
-                Spacer()
-                Text("\(event.emoji) \(event.title)")
-                    .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(max(0, event.daysRemaining))")
-                        .font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    Text("天").font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.95))
-                }
-                Text("目标: \(event.targetText)").font(.system(size: 12)).foregroundStyle(.white.opacity(0.88))
-            }
-            .padding(20)
-            PhotosPicker(selection: $heroPicker, matching: .images) {
-                Label("自定义背景", systemImage: "photo")
-                    .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color.white.opacity(0.22), in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 0.5))
-            }
-            .buttonStyle(.plain)
-            .padding(14)
-        }
-        .frame(height: 230)
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(Aura.iridescent, lineWidth: 0.5))
-        .shadow(color: Color.black.opacity(0.12), radius: 24, x: 0, y: 12)
-    }
-
-    // MARK: - AI 伤感文案（无边框厚毛玻璃，底部只留 2 个控件）
-
-    private var aiCopyCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private var copyCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text("AI 时光私语 · 伤感文案")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                Image(systemName: "sparkles").foregroundStyle(Aura.violet)
+                Text("时光私语").font(.headline)
                 Spacer()
-                Text(store.aiCopy.source)
-                    .font(.system(size: 11)).foregroundStyle(Aura.tertiary)
+                Text(store.apiConnected ? "灵感随记" : "本地灵感").font(.system(size: 9)).foregroundStyle(Aura.secondary)
             }
-            if store.isGeneratingCopy {
-                ProgressView().tint(Aura.violet)
-            } else {
-                Text(store.aiCopy.text)
-                    .font(.system(size: 15, design: .serif))
-                    .lineSpacing(8)
-                    .foregroundStyle(Color(hex: "#3A3A3C"))
-            }
-            HStack(spacing: 10) {
-                Button {
-                    Task { await store.regenerateCopy(for: event, mood: mood) }
-                } label: {
-                    Label("换一篇文案", systemImage: "pencil")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                }
-                .glassCapsule()
-                .disabled(store.isGeneratingCopy)
-
-                HStack {
-                    TextField("倾诉此刻心情...", text: $mood)
-                        .font(.system(size: 13, design: .rounded))
+            Text(store.copy(for: current)).font(.system(.body, design: .serif)).lineSpacing(8).textSelection(.enabled)
+            HStack(spacing: 8) {
+                TextField("记下此刻心情…", text: $mood).font(.subheadline).onChange(of: mood) { _, value in mood = String(value.prefix(500)) }
+                if store.isGeneratingCopy { ProgressView().tint(Aura.violet) }
+                else {
                     Button {
-                        Task { await store.regenerateCopy(for: event, mood: mood) }
-                    } label: {
-                        Label("重新生成", systemImage: "bolt.fill")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Aura.violet)
-                    }
-                    .disabled(store.isGeneratingCopy)
+                        Haptics.tap(); Task { await store.regenerateCopy(for: current, mood: mood) }
+                    } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Aura.violet).frame(width: 44, height: 44) }.accessibilityLabel("换一段时光私语")
                 }
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .glassCapsule()
-            }
-        }
-        .padding(20)
-        .hyperGlass(radius: 28, opacity: 0.65)
+            }.padding(.leading, 14).background(Aura.violet.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+            if store.apiConnected { Text("点击换一段时，会将日子信息与输入心情发送给 AI 服务。").font(.caption2).foregroundStyle(Aura.secondary) }
+        }.padding(23).hyperGlass()
     }
-
-    // MARK: - 扑克牌扇形相册
-
-    private var cardDeckSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private var photoDeck: some View {
+        VStack(alignment: .leading, spacing: 17) {
             HStack {
-                Text("关联时光相册 (\(event.photoCount) 张回忆瞬间)")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                Spacer()
-                Button("查看全部 >") { showAllPhotos.toggle() }
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(Aura.violet)
-            }
-
-            // 扇形层叠：4 张牌 + 右侧露出一角的卡堆
-            ZStack(alignment: .trailing) {
-                // 卡堆一角
-                VStack {
-                    Text("+32张")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                    Text("叠放卡组").font(.system(size: 11)).foregroundStyle(Aura.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("把回忆，叠成一叠").font(.headline)
+                    Text("\(photos.count) 份与这一天有关的瞬间").font(.caption).foregroundStyle(Aura.secondary)
                 }
-                .frame(width: 64, height: 180)
-                .hyperGlass(radius: 18)
-                .offset(x: 18)
-
-                ForEach(Array(deck.enumerated()), id: \.element.id) { index, photo in
-                    let isTop = index == deck.count - 1
-                    let depth = deck.count - 1 - index
-                    PlayingCard(photo: photo, isTop: isTop)
-                        .rotationEffect(.degrees(Double(depth) * -4 + (isTop ? dragOffset.width / 40 : 0)))
-                        .offset(x: CGFloat(depth) * -14 + (isTop ? dragOffset.width : 0),
-                                y: CGFloat(depth) * 8 + (isTop ? dragOffset.height * 0.4 : 0))
-                        .scaleEffect(1 - CGFloat(depth) * 0.04)
-                        .shadow(color: Color.black.opacity(0.14 - Double(depth) * 0.02), radius: 14, x: 0, y: 8)
-                        .zIndex(Double(index))
-                        .gesture(
-                            isTop
-                            ? DragGesture()
-                                .onChanged { dragOffset = $0.translation }
-                                .onEnded { value in
-                                    // 横向滑拨：滑出后这张牌沉到底部，下一张浮上来
-                                    if abs(value.translation.width) > 90 {
-                                        withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
-                                            let top = deck.removeLast()
-                                            deck.insert(top, at: 0)
-                                            dragOffset = .zero
-                                        }
-                                    } else {
-                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { dragOffset = .zero }
-                                    }
+                Spacer()
+                PhotoImportButton(eventID: event.id)
+            }
+            if photos.isEmpty {
+                AuraEmptyState(icon: "rectangle.stack", title: "第一张回忆，会是什么？", message: "点击 + 导入照片，它们会在这里叠成卡片。")
+                    .hyperGlass()
+            } else {
+                ZStack {
+                    ForEach((0..<min(3, photos.count)).reversed(), id: \.self) { depth in
+                        let photo = photos[(cardIndex + depth) % photos.count]
+                        Button { activePhoto = photo } label: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                LocalPhoto(name: photo.filename, maxPixels: 900).frame(height: 210).clipShape(RoundedRectangle(cornerRadius: 17))
+                                Text(photo.title).font(.subheadline.weight(.medium)).foregroundStyle(Aura.ink).lineLimit(1)
+                                Text(photo.createdAt.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(Aura.secondary)
+                            }.padding(12).background(Aura.mist, in: RoundedRectangle(cornerRadius: 25))
+                        }.buttonStyle(BounceButtonStyle())
+                            .frame(width: 230).rotationEffect(.degrees(Double(depth) * -6 + (depth == 0 ? Double(drag.width / 24) : 0)))
+                            .scaleEffect(1 - Double(depth) * 0.055).offset(x: CGFloat(depth) * -16 + (depth == 0 ? drag.width : 0), y: CGFloat(depth) * 7)
+                            .shadow(color: .black.opacity(0.12), radius: 13, y: 7).zIndex(Double(3 - depth))
+                            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { value in
+                                if depth == 0 && abs(value.translation.width) > abs(value.translation.height) { drag = value.translation }
+                            }.onEnded { value in
+                                guard depth == 0 else { return }
+                                withAnimation(reduceMotion ? nil : Aura.spring) {
+                                    if abs(value.translation.width) > 65 { cardIndex = (cardIndex + 1) % photos.count; Haptics.tap() }
+                                    drag = .zero
                                 }
-                            : nil
-                        )
-                }
+                            })
+                    }
+                }.frame(maxWidth: .infinity).frame(height: 325)
+                    .accessibilityAction(named: "下一张回忆") { if !photos.isEmpty { cardIndex = (cardIndex + 1) % photos.count } }
+                Button { showAlbum = true } label: { Label("查看全部 · 左右轻拨翻看", systemImage: "rectangle.stack").font(.caption).foregroundStyle(Aura.violet).frame(maxWidth: .infinity) }.padding(.vertical, 8)
             }
-            .frame(height: 210)
-            .padding(.trailing, 44)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: deck)
-
-            Text("向左 / 向右滑拨最上面那张牌，查看下一张回忆。")
-                .font(.system(size: 12)).foregroundStyle(Aura.tertiary)
         }
     }
-
-    // MARK: - 里程碑
-
-    private var milestonesSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("里程碑").font(.system(size: 16, weight: .semibold, design: .rounded))
-            let items = SampleData.milestones(for: event)
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    VStack(spacing: 8) {
-                        ZStack {
-                            Circle()
-                                .fill(item.state == .current ? Aura.violet : (item.state == .done ? Color(hex: "#34C759") : Color.white))
-                                .frame(width: 22, height: 22)
-                                .overlay(Circle().stroke(Aura.iridescent, lineWidth: 0.5))
-                                .shadow(color: item.state == .current ? Aura.violet.opacity(0.5) : .clear, radius: 8)
-                            if item.state == .done {
-                                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                            } else if item.state == .current {
-                                Circle().fill(.white).frame(width: 7, height: 7)
-                            }
-                        }
-                        Text(item.label).font(.system(size: 11, weight: .semibold, design: .rounded))
-                        Text(item.title).font(.system(size: 12)).foregroundStyle(Aura.secondary)
-                            .multilineTextAlignment(.center)
-                        if item.state == .current {
-                            Text("进行中 · 当前").font(.system(size: 10, weight: .medium)).foregroundStyle(Aura.violet)
-                        } else if item.state == .upcoming && index == items.count - 1 {
-                            Text("目标 · 7.15").font(.system(size: 10)).foregroundStyle(Aura.tertiary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    // 节点之间的细玻璃线
-                    .background(alignment: .top) {
-                        if index < items.count - 1 {
-                            Rectangle().fill(Color(hex: "#E5E5EA")).frame(height: 1)
-                                .offset(x: 40, y: 11)
-                        }
-                    }
-                }
+    private var milestones: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("一路走来的印记").font(.headline)
+            milestoneRow("flag", current.kind == .elapsed ? "故事开始" : "开始记录", current.startDate.formatted(date: .abbreviated, time: .omitted), active: false)
+            milestoneRow("circle.dotted", "此时此刻", current.kind == .elapsed ? "已经同行 \(current.daysElapsed) 天" : current.daysRemaining > 0 ? "还有 \(current.daysRemaining) 天，慢慢期待" : current.daysRemaining == 0 ? "期待的日子，就是今天" : "已过去 \(abs(current.daysRemaining)) 天，回忆仍在", active: true)
+            if current.kind != .elapsed { milestoneRow("sparkles", current.kind == .anniversary ? "下一次纪念" : "约定的那一天", current.targetText, active: false) }
+        }.padding(22).hyperGlass()
+    }
+    private func milestoneRow(_ icon: String, _ title: String, _ subtitle: String, active: Bool) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon).foregroundStyle(active ? .white : Aura.violet).frame(width: 38, height: 38)
+                .background(active ? Aura.violet : Aura.violet.opacity(0.08), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.subheadline.weight(.medium))
+                Text(subtitle).font(.caption).foregroundStyle(Aura.secondary)
             }
         }
-        .padding(18)
-        .hyperGlass(radius: 24)
     }
 }
 
-// MARK: - 单张扑克牌
-
-struct PlayingCard: View {
-    var photo: MemoryPhoto
-    var isTop: Bool
-
+struct LiveCountdown: View {
+    var target: Date
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: photo.gradient.map { Color(hex: $0) },
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            // 玻璃反射光
-            LinearGradient(colors: [.white.opacity(0.45), .clear],
-                           startPoint: .topLeading, endPoint: .center)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(photo.tag).font(.system(size: 20))
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let total = max(0, Int(target.timeIntervalSince(context.date)))
+            HStack(spacing: 8) {
+                Image(systemName: "clock").foregroundStyle(Aura.violet)
+                Text("时光正在靠近").font(.caption).foregroundStyle(Aura.secondary)
                 Spacer()
-                Image(systemName: photo.systemImage).font(.system(size: 18)).foregroundStyle(.white.opacity(0.9))
-                Text(photo.subtitle)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-            }
-            .padding(14)
-        }
-        .frame(width: 158, height: 200)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 0.5))
+                Text(String(format: "%02d : %02d : %02d", total % 86400 / 3600, total % 3600 / 60, total % 60))
+                    .font(.system(.subheadline, design: .monospaced).weight(.medium)).monospacedDigit().foregroundStyle(Aura.violet)
+            }.padding(17).hyperGlass(radius: 19)
+        }.accessibilityLabel("目标日 \(target.formatted(date: .abbreviated, time: .omitted))")
     }
 }
-
-// MARK: - 系统分享
 
 struct ShareSheet: UIViewControllerRepresentable {
-    var text: String
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [text], applicationActivities: nil)
-    }
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+    var items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

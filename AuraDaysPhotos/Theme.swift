@@ -1,165 +1,144 @@
 import SwiftUI
+import UIKit
 
-// MARK: - 奥拉时光视觉规范
-// 背景：纯白 #FFFFFF / 极浅微光雾面 #FAFAFC
-// 玻璃：.ultraThinMaterial + 白 0.55 底 + 0.5px 微光描边 + 彩虹色散边缘 + 柔和环境阴影
-// 字体：SF Pro Display / Rounded，高低字重对比明确
-// 极简：非核心操作全部收进右上角 Menu("...")，页面上不留冗余按钮。
-
+/// Shared palette, surfaces and motion. All motion respects Reduce Motion.
 enum Aura {
-    static let background = Color(hex: "#FFFFFF")
-    static let mist = Color(hex: "#FAFAFC")
-    static let ink = Color(hex: "#1C1C1E")          // 主文字
-    static let secondary = Color(hex: "#6E6E73")    // 次要文字
-    static let tertiary = Color(hex: "#AEAEB2")
-    static let violet = Color(hex: "#7C6CFF")       // 进度条 / 强调紫
-    static let violetSoft = Color(hex: "#A99CFF")
-    static let gold = Color(hex: "#D9A441")
-
-    /// 彩虹色散描边：紫 → 粉 → 青 → 金，极淡，只在边缘留一线光
-    static let iridescent = LinearGradient(
-        colors: [
-            Color.white.opacity(0.95),
-            Color(hex: "#C7B8FF").opacity(0.55),
-            Color(hex: "#FFD6E8").opacity(0.45),
-            Color(hex: "#BFE8FF").opacity(0.5),
-            Color.white.opacity(0.9),
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let heroGradient = LinearGradient(
-        colors: [Color(hex: "#F9C784"), Color(hex: "#EE8B6B"), Color(hex: "#8E6BB8"), Color(hex: "#3E4E73")],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static let background = Color(uiColor: .systemGroupedBackground)
+    static let mist = Color(uiColor: .secondarySystemGroupedBackground)
+    static let ink = Color.primary
+    static let secondary = Color.secondary
+    static let tertiary = Color.secondary.opacity(0.75)
+    static let violet = Color(hex: "7862DD")
+    static let violetSoft = Color(hex: "B1A1EF")
+    static let gold = Color(hex: "DA9E64")
+    static let spring = Animation.spring(response: 0.44, dampingFraction: 0.68)
+    static let iridescent = LinearGradient(colors: [.white.opacity(0.8), violetSoft.opacity(0.25), .white.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let heroGradient = LinearGradient(colors: [Color(hex: "E6C9BF"), Color(hex: "BAA6CB"), Color(hex: "747DA8")], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
-
-// MARK: - Hex
 
 extension Color {
     init(hex: String) {
-        let h = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var v: UInt64 = 0
-        Scanner(string: h).scanHexInt64(&v)
-        let r, g, b: Double
-        if h.count == 6 {
-            r = Double((v >> 16) & 0xFF) / 255
-            g = Double((v >> 8) & 0xFF) / 255
-            b = Double(v & 0xFF) / 255
-        } else {
-            r = 1; g = 1; b = 1
-        }
-        self.init(red: r, green: g, blue: b)
+        let value = UInt64(hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted), radix: 16) ?? 0
+        self.init(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
     }
 }
 
-// MARK: - Hyper-Glass：全 App 唯一的卡片质感
-
 struct HyperGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var radius: CGFloat = 28
-    var opacity: Double = 0.55
-
     func body(content: Content) -> some View {
         content
-            .background(
-                ZStack {
-                    // iOS 26+ 用系统 Liquid Glass，18/17 用 ultraThinMaterial 兜底，
-                    // 视觉上同一套：白底 + 强模糊 + 微光边。
-                    if #available(iOS 26.0, *) {
-                        Color.white.opacity(opacity)
-                    } else {
-                        Color.white.opacity(opacity)
-                    }
-                }
-            )
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
+            .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Aura.iridescent, lineWidth: 0.5)
-            )
-            .overlay(
-                // 顶部一道高光，像玻璃边缘折射的光
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Color.white.opacity(0.65), lineWidth: 0.5)
-                    .mask(
-                        LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center)
-                            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.06), radius: 18, x: 0, y: 8)
-            .shadow(color: Color(hex: "#7C6CFF").opacity(0.05), radius: 30, x: 0, y: 16)
+                    .fill(reduceTransparency ? AnyShapeStyle(Aura.mist) : AnyShapeStyle(.regularMaterial))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Aura.iridescent, lineWidth: 1))
+            .shadow(color: Aura.violet.opacity(0.045), radius: 18, y: 8)
     }
 }
 
 extension View {
-    func hyperGlass(radius: CGFloat = 28, opacity: Double = 0.55) -> some View {
-        modifier(HyperGlass(radius: radius, opacity: opacity))
+    func hyperGlass(radius: CGFloat = 28) -> some View { modifier(HyperGlass(radius: radius)) }
+    func glassCapsule() -> some View { hyperGlass(radius: 100) }
+    func auraPage() -> some View {
+        frame(maxWidth: 680).frame(maxWidth: .infinity).padding(.horizontal, 22)
     }
+    func auraEntrance(_ index: Int = 0) -> some View { modifier(AuraEntrance(index: index)) }
+}
 
-    /// 毛玻璃胶囊（搜索框 / 计时器 / Dock 按钮）
-    func glassCapsule() -> some View {
-        self
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Aura.iridescent, lineWidth: 0.5))
-            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+struct AuraEntrance: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    var index: Int
+    func body(content: Content) -> some View {
+        content.opacity(appeared ? 1 : 0)
+            .offset(y: appeared || reduceMotion ? 0 : 18)
+            .onAppear {
+                withAnimation(reduceMotion ? nil : Aura.spring.delay(Double(min(index, 6)) * 0.045)) { appeared = true }
+            }
     }
 }
 
-// MARK: - 小组件
+struct BounceButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.955 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(reduceMotion ? nil : Aura.spring, value: configuration.isPressed)
+    }
+}
 
-/// API 状态点：绿 = 已连接，灰 = 未配置 Key
+@MainActor
+enum Haptics {
+    static func tap() {
+        guard UserDefaults.standard.object(forKey: "aura.haptics") as? Bool ?? true else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+    }
+    static func success() {
+        guard UserDefaults.standard.object(forKey: "aura.haptics") as? Bool ?? true else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}
+
+struct GlassIconButton: View {
+    var systemImage: String
+    var size: CGFloat = 44
+    var label: String = ""
+    var action: () -> Void = {}
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: systemImage).font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Aura.ink).frame(width: size, height: size).glassCapsule()
+        }
+        .buttonStyle(BounceButtonStyle())
+        .accessibilityLabel(label.isEmpty ? systemImage : label)
+    }
+}
+
 struct APIStatusDot: View {
     var connected: Bool
     var body: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(connected ? Color(hex: "#34C759") : Color(hex: "#AEAEB2"))
-                .frame(width: 7, height: 7)
-                .shadow(color: (connected ? Color(hex: "#34C759") : .clear).opacity(0.6), radius: 4)
-            Text(connected ? "GPT & DeepSeek API 已连接" : "API 未配置")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(Aura.secondary)
-        }
+        Label(connected ? "AI 密钥已配置" : "本地模式 · 安心记录", systemImage: connected ? "sparkle" : "lock.shield")
+            .font(.caption).foregroundStyle(Aura.secondary)
     }
 }
 
-/// 0.5px 微光描边的圆形玻璃按钮（+ / ... / 返回）
-struct GlassIconButton: View {
-    var systemImage: String
-    var size: CGFloat = 38
-    var action: () -> Void = {}
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Aura.ink)
-                .frame(width: size, height: size)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(Aura.iridescent, lineWidth: 0.5))
-                .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 4)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// 超细圆润毛玻璃进度槽 + 紫色渐变微光指示条
 struct GlassProgressBar: View {
-    var progress: Double // 0…1
+    var progress: Double
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.45))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.6), lineWidth: 0.5))
-                Capsule()
-                    .fill(LinearGradient(colors: [Aura.violetSoft, Aura.violet], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(10, geo.size.width * CGFloat(min(1, max(0, progress)))))
-                    .shadow(color: Aura.violet.opacity(0.5), radius: 6, x: 0, y: 0)
+            Capsule().fill(.white.opacity(0.22)).overlay(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.9)).frame(width: geo.size.width * min(1, max(0, progress)))
             }
-        }
-        .frame(height: 6)
+        }.frame(height: 4).accessibilityLabel("进度 \(Int(progress * 100))%")
+    }
+}
+
+struct AuraEmptyState: View {
+    var icon: String
+    var title: String
+    var message: String
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 32, weight: .light)).foregroundStyle(Aura.violet)
+                .frame(width: 76, height: 76).background(Aura.violet.opacity(0.08), in: RoundedRectangle(cornerRadius: 26))
+            Text(title).font(.title3.bold())
+            Text(message).font(.subheadline).foregroundStyle(Aura.secondary).multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).padding(.vertical, 38).padding(.horizontal, 18)
+    }
+}
+
+struct PrimaryButton: View {
+    var title: String
+    var icon: String = "arrow.right"
+    var action: () -> Void
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            Label(title, systemImage: icon).font(.headline).foregroundStyle(.white)
+                .frame(maxWidth: .infinity).padding(17)
+                .background(LinearGradient(colors: [Aura.violet, Color(hex: "9782EC")], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 21))
+        }.buttonStyle(BounceButtonStyle())
     }
 }

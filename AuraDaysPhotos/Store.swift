@@ -1,90 +1,148 @@
 import Foundation
 import SwiftUI
 import Combine
-import Security // Keychain（SecItem* / kSecClass 等）必须显式引入，否则编译报找不到符号
+import Security
 
-/// 全 App 唯一数据源：倒数日 + 文案 + API 状态，全部本地持久化。
-/// 照片本身不进 UserDefaults：自定义背景图存 Documents，模型只记文件名。
 @MainActor
 final class AuraStore: ObservableObject {
-    @Published var events: [CountdownEvent] = SampleData.events
-    @Published var aiCopy: AICopy = AICopy(text: SampleData.defaultCopy, source: "本地示例")
+    @Published private(set) var events: [CountdownEvent] = []
+    @Published private(set) var photos: [SavedPhoto] = []
+    @Published private(set) var copies: [String: String] = [:]
     @Published var isGeneratingCopy = false
     @Published var searchText = ""
+    @Published var notice: String?
+    @Published private(set) var apiConnected = false
+    private let defaults: UserDefaults
 
-    /// 已填任一 Key 即视为“已连接”（状态点变绿）
-    var apiConnected: Bool {
-        !KeychainStore.shared.read("deepseek_api_key").isEmpty
-            || !KeychainStore.shared.read("openai_api_key").isEmpty
-    }
-
-    private let eventsKey = "aura.events.v1"
-    private let copyKey = "aura.copy.v1"
-
-    init() {
-        load()
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        do {
+            events = try EventPersistence.load(defaults.data(forKey: "aura.events.v1"))
+            if defaults.data(forKey: "aura.events.v1") == nil { saveEvents() }
+        } catch {
+            defaults.set(defaults.data(forKey: "aura.events.v1"), forKey: "aura.events.recovery")
+            notice = "倒数日数据读取失败。已保留原始数据副本，请勿卸载 App。"
+        }
+        if let data = defaults.data(forKey: "aura.photos.v2") {
+            do { photos = try JSONDecoder().decode([SavedPhoto].self, from: data) }
+            catch {
+                defaults.set(data, forKey: "aura.photos.recovery")
+                notice = "相册索引读取失败，原始照片仍保留在本机。"
+            }
+        }
+        copies = defaults.dictionary(forKey: "aura.copies.v2") as? [String: String] ?? [:]
+        refreshAPIStatus()
     }
 
     var pinned: CountdownEvent? { events.first(where: { $0.isPinned }) ?? events.first }
-    var upcoming: [CountdownEvent] {
-        let q = searchText.trimmingCharacters(in: .whitespaces)
-        let base = events.filter { $0.id != pinned?.id }
-        guard !q.isEmpty else { return base }
-        return base.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.subtitle.localizedCaseInsensitiveContains(q) }
+    func photoCount(for id: UUID) -> Int { photos.filter { $0.eventID == id }.count }
+    func copy(for event: CountdownEvent) -> String { copies[event.id.uuidString] ?? SampleData.localCopy(for: event) }
+    func refreshAPIStatus() {
+        apiConnected = !KeychainStore.shared.read("deepseek_api_key").isEmpty || !KeychainStore.shared.read("openai_api_key").isEmpty
     }
 
-    func addEvent(_ event: CountdownEvent) {
-        events.append(event)
-        save()
+    func saveEvent(_ event: CountdownEvent) {
+        var value = event
+        let previous = events.first(where: { $0.id == event.id })
+        let previousBackground = previous?.backgroundImageName
+        if let previous, previous.title != value.title || previous.targetDate != value.targetDate || previous.kind != value.kind {
+            copies.removeValue(forKey: value.id.uuidString)
+            defaults.set(copies, forKey: "aura.copies.v2")
+        }
+        if value.isPinned { for i in events.indices { events[i].isPinned = false } }
+        value.title = value.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let index = events.firstIndex(where: { $0.id == value.id }) { events[index] = value }
+        else { events.append(value) }
+        saveEvents()
+        removeImageIfUnused(previousBackground)
+        Haptics.success()
     }
 
-    func deleteEvent(_ event: CountdownEvent) {
+    func deleteEvent(_ event: CountdownEvent) async {
+        await NotificationService.shared.remove(event.id)
         events.removeAll { $0.id == event.id }
-        save()
+        // Keep photos; remove only their relationship to the deleted event.
+        for i in photos.indices where photos[i].eventID == event.id { photos[i].eventID = nil }
+        copies.removeValue(forKey: event.id.uuidString)
+        defaults.set(copies, forKey: "aura.copies.v2")
+        saveEvents(); savePhotos()
+        removeImageIfUnused(event.backgroundImageName)
+    }
+
+    func removeSamples() async {
+        for event in events.filter({ $0.isSample == true }) { await deleteEvent(event) }
     }
 
     func pin(_ event: CountdownEvent) {
-        for i in events.indices { events[i].isPinned = (events[i].id == event.id) }
-        save()
+        for i in events.indices { events[i].isPinned = events[i].id == event.id }
+        saveEvents(); Haptics.tap()
     }
 
-    func updateBackground(for eventID: UUID, imageName: String?) {
-        guard let i = events.firstIndex(where: { $0.id == eventID }) else { return }
-        events[i].backgroundImageName = imageName
-        save()
+    func addPhoto(filename: String, eventID: UUID? = nil) {
+        photos.insert(SavedPhoto(filename: filename, title: "时光片段 \(photos.count + 1)", eventID: eventID), at: 0)
+        savePhotos()
+    }
+    func updatePhoto(_ photo: SavedPhoto) {
+        guard let i = photos.firstIndex(where: { $0.id == photo.id }) else { return }
+        photos[i] = photo; savePhotos()
+    }
+    func deletePhoto(_ photo: SavedPhoto) {
+        photos.removeAll { $0.id == photo.id }; savePhotos(); removeImageIfUnused(photo.filename)
+    }
+    private func removeImageIfUnused(_ name: String?) {
+        guard let name, !photos.contains(where: { $0.filename == name }), !events.contains(where: { $0.backgroundImageName == name }) else { return }
+        ImageStore.remove(named: name)
     }
 
-    /// 换一篇文案：优先调 DeepSeek-R1 / GPT-4o，没 Key 或失败时用本地兜底轮换，绝不卡住。
     func regenerateCopy(for event: CountdownEvent, mood: String = "") async {
+        guard !isGeneratingCopy else { return }
         isGeneratingCopy = true
         defer { isGeneratingCopy = false }
-        if let text = try? await AIService.shared.generateSentimentalCopy(for: event, mood: mood) {
-            aiCopy = AICopy(text: text, source: await AIService.shared.modelUsed())
-        } else {
-            let pool = SampleData.fallbackCopies.filter { $0 != aiCopy.text }
-            aiCopy = AICopy(text: pool.randomElement() ?? SampleData.defaultCopy, source: "本地示例")
+        let text: String
+        do {
+            var value = event
+            value.photoCount = photoCount(for: event.id)
+            text = try await AIService.shared.generateSentimentalCopy(for: value, mood: mood)
+        } catch {
+            text = SampleData.localCopy(for: event, variant: Int.random(in: 1...100))
+            if apiConnected { notice = "AI 暂时不可用，已为你切换为本地文案。" }
         }
-        save()
+        guard events.contains(where: { $0.id == event.id }) else { return }
+        copies[event.id.uuidString] = text
+        defaults.set(copies, forKey: "aura.copies.v2")
     }
 
-    // MARK: - 持久化
-
-    private func save() {
-        if let data = try? JSONEncoder().encode(events) {
-            UserDefaults.standard.set(data, forKey: eventsKey)
-        }
-        UserDefaults.standard.set(aiCopy.text, forKey: copyKey)
+    func exportEvents() throws -> URL {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Aura-Days-Backup.json")
+        try encoder.encode(EventArchive(events: events)).write(to: url, options: .atomic)
+        return url
     }
-
-    private func load() {
-        if let data = UserDefaults.standard.data(forKey: eventsKey),
-           let decoded = try? JSONDecoder().decode([CountdownEvent].self, from: data),
-           !decoded.isEmpty {
-            events = decoded
+    func importEvents(from url: URL) throws {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        guard data.count < 10_000_000 else { throw CocoaError(.fileReadTooLarge) }
+        let archive = try JSONDecoder().decode(EventArchive.self, from: data)
+        guard archive.version == 2 else { throw CocoaError(.coderReadCorrupt) }
+        events = EventPersistence.merge(archive.events, into: events)
+        saveEvents()
+    }
+    func rescheduleReminders() async {
+        objectWillChange.send()
+        for event in events where event.reminderEnabled == true {
+            do { _ = try await NotificationService.shared.schedule(event) }
+            catch { notice = "有提醒未能更新，请到事件编辑页重新保存。" }
         }
-        if let text = UserDefaults.standard.string(forKey: copyKey), !text.isEmpty {
-            aiCopy = AICopy(text: text, source: "本地示例")
-        }
+    }
+    private func saveEvents() {
+        do { defaults.set(try JSONEncoder().encode(events), forKey: "aura.events.v1") }
+        catch { notice = "倒数日保存失败，请重试。" }
+    }
+    private func savePhotos() {
+        do { defaults.set(try JSONEncoder().encode(photos), forKey: "aura.photos.v2") }
+        catch { notice = "照片索引保存失败，请重试。" }
     }
 }
 
@@ -94,18 +152,21 @@ struct KeychainStore {
     static let shared = KeychainStore()
     private init() {}
 
-    func save(_ value: String, for key: String) {
-        guard let data = value.data(using: .utf8) else { return }
+    @discardableResult
+    func save(_ value: String, for key: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,
-            kSecAttrService as String: "com.chuan.auradays",
+            kSecAttrService as String: "com.chuan.auradays"
         ]
-        SecItemDelete(query as CFDictionary)
+        let data = Data(value.utf8)
+        let updated = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if updated == errSecSuccess { return true }
+        guard updated == errSecItemNotFound else { return false }
         var item = query
         item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-        SecItemAdd(item as CFDictionary, nil)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     func read(_ key: String) -> String {

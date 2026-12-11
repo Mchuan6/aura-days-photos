@@ -1,115 +1,176 @@
 import SwiftUI
 import PhotosUI
 
-/// AI 修图页（Dock 第三项）：选图 → 说一句话 → GPT-4o Vision 给修图方案。
-/// v1 不承诺像素级重绘：模型返回修图参数与描述，正式重绘接图像模型时换同一接口。
 struct AIEditView: View {
+    @EnvironmentObject private var store: AuraStore
     @Environment(\.dismiss) private var dismiss
+    var initialImage: UIImage? = nil
+    var eventID: UUID? = nil
+    var presentedAsSheet = false
     @State private var picker: PhotosPickerItem?
     @State private var image: UIImage?
-    @State private var instruction = "消除杂乱游客，增强落日光影"
-    @State private var result = ""
+    @State private var rendered: UIImage?
+    @State private var look: PhotoLook = .original
+    @State private var intensity = 0.8
+    @State private var compare = false
+    @State private var isRendering = false
     @State private var isWorking = false
-    @State private var error = ""
+    @State private var isSaving = false
+    @State private var instruction = "从光线、构图和色彩给这张照片一些建议"
+    @State private var result = ""
+    @State private var message: String?
+    @State private var showAPI = false
+    @State private var confirmAI = false
+    @State private var showShare = false
+    @State private var aiTask: Task<Void, Never>?
 
-    private let presets = ["一键美化", "去路人", "换背景", "老照片修复", "风格迁移", "智能抠图"]
+    private var renderID: String { "\(look.rawValue)-\(intensity)-\(image.map { ObjectIdentifier($0).hashValue } ?? 0)" }
+    private var outputImage: UIImage? { rendered ?? image }
 
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    // 顶部模型切换（需求：GPT-4o / DeepSeek / 本地）
-                    Picker("模型", selection: .constant(0)) {
-                        Text("GPT-4o").tag(0)
-                        Text("DeepSeek").tag(1)
-                        Text("本地模型").tag(2)
+                VStack(alignment: .leading, spacing: 25) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("AURA / LIGHT STUDIO").font(.caption2.bold()).tracking(2.5).foregroundStyle(Aura.violet)
+                        Text("给回忆，一点新光").font(.system(size: 28, weight: .bold, design: .rounded))
+                        Text("本地调色，原片始终保留").font(.caption).foregroundStyle(Aura.secondary)
+                    }.auraEntrance()
+                    photoPreview.auraEntrance(1)
+                    if image != nil {
+                        looks.auraEntrance(2)
+                        HStack(spacing: 12) {
+                            Text("浓度").font(.caption).foregroundStyle(Aura.secondary)
+                            Slider(value: $intensity, in: 0...1).tint(Aura.violet).disabled(look == .original)
+                                .accessibilityLabel("滤镜浓度")
+                            Text("\(Int(intensity * 100))%").font(.caption.monospacedDigit()).frame(width: 40)
+                        }.padding(.horizontal, 4)
+                        PrimaryButton(title: isRendering ? "正在调色…" : isSaving ? "正在保存…" : "保存到回忆", icon: "square.and.arrow.down") { Task { await save() } }
+                            .disabled(isRendering || isWorking || isSaving)
+                        Button { showShare = true } label: {
+                            Label("分享图片 / 存储到系统相册", systemImage: "square.and.arrow.up").font(.subheadline).foregroundStyle(Aura.violet).frame(maxWidth: .infinity)
+                        }.padding(.vertical, 5).disabled(isRendering)
+                        aiCard.auraEntrance(3)
+                    } else {
+                        AuraEmptyState(icon: "sun.max", title: "每一张照片，都有自己的光", message: "选一张照片，试试柔光、落日、胶片与黑白。\n无需联网，也不用 API 密钥。")
                     }
-                    .pickerStyle(.segmented)
-
-                    // 选图区
-                    ZStack {
-                        if let image {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            Aura.heroGradient
-                            VStack(spacing: 8) {
-                                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 32)).foregroundStyle(.white)
-                                Text("点这里选一张照片").font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.white)
-                            }
-                        }
-                    }
-                    .frame(height: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Aura.iridescent, lineWidth: 0.5))
-                    .overlay(alignment: .bottomTrailing) {
-                        PhotosPicker(selection: $picker, matching: .images) {
-                            Label("换图", systemImage: "photo")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(.ultraThinMaterial, in: Capsule())
-                        }
-                        .buttonStyle(.plain).padding(12)
-                    }
-
-                    // 指令输入
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("告诉 AI 你想怎么修").font(.system(size: 15, weight: .semibold, design: .rounded))
-                        TextField("把天空换成晚霞…", text: $instruction, axis: .vertical)
-                            .font(.system(size: 15, design: .rounded)).lineLimit(3)
-                            .padding(14).hyperGlass(radius: 18)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(presets, id: \.self) { p in
-                                    Button(p) { instruction = p == "去路人" ? "消除杂乱游客，增强落日光影" : p }
-                                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                                        .padding(.horizontal, 12).padding(.vertical, 8)
-                                        .glassCapsule()
-                                }
-                            }
-                        }
-                        Button {
-                            Task { await run() }
-                        } label: {
-                            HStack {
-                                if isWorking { ProgressView().tint(.white) }
-                                Text(isWorking ? "生成中…" : "⚡ 一键生成").font(.system(size: 15, weight: .bold, design: .rounded))
-                            }
-                            .foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Aura.violet, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        }
-                        .buttonStyle(.plain).disabled(isWorking || image == nil)
-                        if image == nil {
-                            Text("先选一张照片，再点一键生成。").font(.system(size: 12)).foregroundStyle(Aura.tertiary)
-                        }
-                        if !error.isEmpty {
-                            Text(error).font(.system(size: 13)).foregroundStyle(.red)
-                        }
-                        if !result.isEmpty {
-                            Text(result).font(.system(size: 14)).lineSpacing(6)
-                                .padding(16).hyperGlass(radius: 20)
-                        }
-                    }
-                    Spacer(minLength: 110)
+                }.auraPage().padding(.top, 22).padding(.bottom, 30)
+            }.background(Aura.background)
+                .toolbar(presentedAsSheet ? .visible : .hidden, for: .navigationBar)
+                .navigationTitle("光影工坊").navigationBarTitleDisplayMode(.inline)
+                .toolbar { if presentedAsSheet { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } } }
+                .onAppear { if image == nil { image = initialImage } }
+                .task(id: picker) {
+                    guard let picker else { return }
+                    guard let selected = await ImageStore.image(from: picker), !Task.isCancelled else { message = "图片读取失败，请重新选择。"; return }
+                    aiTask?.cancel(); result = ""; rendered = nil; look = .original; image = selected
                 }
-                .padding(.horizontal, 20).padding(.top, 8)
+                .task(id: renderID) {
+                    guard let image else { return }
+                    isRendering = true
+                    // Coalesce slider changes; stale renders cannot overwrite a new selection.
+                    do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                    let result = await PhotoRenderer.shared.render(image, look: look, intensity: intensity)
+                    guard !Task.isCancelled else { return }
+                    rendered = result; isRendering = false
+                    if result == nil { message = "调色失败，请重新选择照片。" }
+                }
+                .onDisappear { aiTask?.cancel() }
+                .sheet(isPresented: $showAPI) { APISettingsView() }
+                .sheet(isPresented: $showShare) { if let outputImage { ShareSheet(items: [outputImage]) } }
+                .alert("光影工坊", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                    Button("好") { message = nil }
+                } message: { Text(message ?? "") }
+                .confirmationDialog("将这张照片和输入内容发送给 OpenAI？", isPresented: $confirmAI, titleVisibility: .visible) {
+                    Button("发送并获取建议") { aiTask = Task { await runAI() } }
+                } message: { Text("使用你配置的 API 密钥，可能产生服务费用。AI 返回文字建议。") }
+        }
+    }
+    private var photoPreview: some View {
+        ZStack {
+            if let currentImage = compare ? image : outputImage {
+                Image(uiImage: currentImage).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 320)
+                    .background(Aura.ink.opacity(0.04))
+            } else {
+                HeroBackground(imageName: nil).frame(height: 300)
+                PhotosPicker(selection: $picker, matching: .images) {
+                    VStack(spacing: 12) {
+                        Image(systemName: "plus").font(.system(size: 30, weight: .ultraLight))
+                        Text("选择一张照片").font(.headline)
+                    }.foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 300)
+                }.buttonStyle(BounceButtonStyle())
             }
-            .navigationTitle("AI 修图")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
-            .onChange(of: picker) { _, item in
-                Task { image = await ImageStore.image(from: item) }
+        }.clipShape(RoundedRectangle(cornerRadius: 29))
+            .overlay(alignment: .bottom) {
+                if image != nil {
+                    HStack {
+                        Toggle("对比原片", isOn: $compare).toggleStyle(.button).font(.caption.weight(.medium)).tint(Aura.violet)
+                            .padding(8).background(.regularMaterial, in: Capsule())
+                        Spacer()
+                        PhotosPicker(selection: $picker, matching: .images) { Label("换一张", systemImage: "photo").font(.caption.weight(.medium)).padding(12).glassCapsule() }
+                    }.padding(13)
+                }
+            }
+    }
+    private var looks: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(PhotoLook.allCases) { item in
+                    Button { Haptics.tap(); look = item; compare = false } label: {
+                        VStack(spacing: 9) {
+                            Image(systemName: item.icon).font(.system(size: 22, weight: .light)).frame(width: 57, height: 57)
+                                .background(look == item ? Aura.violet : Aura.violet.opacity(0.07), in: RoundedRectangle(cornerRadius: 19))
+                                .foregroundStyle(look == item ? .white : Aura.violet)
+                            Text(item.rawValue).font(.caption.weight(.medium)).foregroundStyle(look == item ? Aura.violet : Aura.secondary)
+                        }
+                    }.buttonStyle(BounceButtonStyle()).accessibilityAddTraits(look == item ? .isSelected : [])
+                }
             }
         }
     }
-
-    private func run() async {
-        guard let image else { return }
-        isWorking = true; error = ""; result = ""
+    private var aiCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("AI 照片建议", systemImage: "sparkles").font(.headline)
+                Spacer()
+                Button("设置") { showAPI = true }.font(.caption).foregroundStyle(Aura.violet)
+            }
+            Text("想听听这张照片的另一种可能？GPT-4o 可以分析光线、构图与色彩，提供文字建议。")
+                .font(.subheadline).foregroundStyle(Aura.secondary).lineSpacing(4)
+            TextField("想问些什么？", text: $instruction, axis: .vertical).font(.subheadline).lineLimit(2...4)
+                .onChange(of: instruction) { _, value in instruction = String(value.prefix(800)) }
+                .padding(14).background(Aura.violet.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+            Button {
+                if isWorking { aiTask?.cancel() }
+                else if KeychainStore.shared.read("openai_api_key").isEmpty { showAPI = true }
+                else { confirmAI = true }
+            } label: {
+                HStack {
+                    if isWorking { ProgressView().tint(Aura.violet) }
+                    Text(isWorking ? "取消请求" : "获取照片建议").font(.subheadline.weight(.semibold))
+                    Image(systemName: isWorking ? "xmark" : "arrow.up.right")
+                }.foregroundStyle(Aura.violet).frame(maxWidth: .infinity).padding(.vertical, 10)
+            }.disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if !result.isEmpty { Divider(); Text(result).font(.subheadline).lineSpacing(6).textSelection(.enabled) }
+        }.padding(22).hyperGlass()
+    }
+    private func save() async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        guard let outputImage, let filename = await ImageStore.saveAsync(outputImage) else { message = "保存失败，请检查存储空间。"; return }
+        let validID = store.events.contains(where: { $0.id == eventID }) ? eventID : nil
+        store.addPhoto(filename: filename, eventID: validID)
+        Haptics.success(); message = "已保存到「回忆」，原片保持不变。"
+    }
+    private func runAI() async {
+        guard let image = outputImage, !isWorking else { return }
+        isWorking = true
         defer { isWorking = false }
         do {
-            result = try await AIService.shared.retouch(image: image, instruction: instruction)
-        } catch {
-            self.error = error.localizedDescription
-        }
+            let text = try await AIService.shared.photoAdvice(image: image, instruction: instruction)
+            try Task.checkCancellation(); result = text
+        } catch is CancellationError { }
+        catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
 }
