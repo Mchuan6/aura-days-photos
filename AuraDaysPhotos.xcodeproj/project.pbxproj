@@ -101,7 +101,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 800000000000000000000002 /* Build configuration list for PBXNativeTarget "AuraDaysPhotos" */;
 			buildPhases = (
-				700000000000000000000001 /* Materialize assets from base64 */,
+				900000000000000000000001 /* Materialize assets from base64 */,
 				400000000000000000000001 /* Sources */,
 				400000000000000000000002 /* Frameworks */,
 				400000000000000000000003 /* Resources */,
@@ -160,7 +160,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		700000000000000000000001 /* Materialize assets from base64 */ = {
+		900000000000000000000001 /* Materialize assets from base64 */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
