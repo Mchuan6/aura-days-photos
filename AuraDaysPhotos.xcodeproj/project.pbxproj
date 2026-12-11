@@ -22,6 +22,14 @@
 		500000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000011 /* Assets.xcassets */; };
 		500000000000000000000016 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000016 /* NotificationService.swift */; };
 		500000000000000000000017 /* PhotoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000017 /* PhotoRenderer.swift */; };
+		500000000000000000000018 /* AuthCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000018 /* AuthCore.swift */; };
+		500000000000000000000019 /* AuthStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000019 /* AuthStore.swift */; };
+		500000000000000000000020 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000020 /* LoginView.swift */; };
+		500000000000000000000021 /* PlayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000021 /* PlayModels.swift */; };
+		500000000000000000000022 /* PlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000022 /* PlayView.swift */; };
+		500000000000000000000023 /* CapsuleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000023 /* CapsuleViews.swift */; };
+		500000000000000000000024 /* PostcardComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000024 /* PostcardComposer.swift */; };
+		500000000000000000000025 /* ProfileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000025 /* ProfileEditorView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +50,14 @@
 		600000000000000000000013 /* AuraDaysPhotos.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AuraDaysPhotos.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		600000000000000000000016 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		600000000000000000000017 /* PhotoRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoRenderer.swift; sourceTree = "<group>"; };
+		600000000000000000000018 /* AuthCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthCore.swift; sourceTree = "<group>"; };
+		600000000000000000000019 /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
+		600000000000000000000020 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		600000000000000000000021 /* PlayModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayModels.swift; sourceTree = "<group>"; };
+		600000000000000000000022 /* PlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayView.swift; sourceTree = "<group>"; };
+		600000000000000000000023 /* CapsuleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleViews.swift; sourceTree = "<group>"; };
+		600000000000000000000024 /* PostcardComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostcardComposer.swift; sourceTree = "<group>"; };
+		600000000000000000000025 /* ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +94,14 @@
 				600000000000000000000010 /* AddEventView.swift */,
 				600000000000000000000014 /* AIService.swift */,
 				600000000000000000000015 /* ImageStore.swift */,
+				600000000000000000000025 /* ProfileEditorView.swift */,
+				600000000000000000000024 /* PostcardComposer.swift */,
+				600000000000000000000023 /* CapsuleViews.swift */,
+				600000000000000000000022 /* PlayView.swift */,
+				600000000000000000000021 /* PlayModels.swift */,
+				600000000000000000000020 /* LoginView.swift */,
+				600000000000000000000019 /* AuthStore.swift */,
+				600000000000000000000018 /* AuthCore.swift */,
 				600000000000000000000017 /* PhotoRenderer.swift */,
 				600000000000000000000016 /* NotificationService.swift */,
 				600000000000000000000011 /* Assets.xcassets */,
@@ -167,9 +191,30 @@
 			files = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/scripts/materialize_assets.sh",
+				"$(SRCROOT)/scripts/assets-b64/AppIcon-1024.png.b64",
+				"$(SRCROOT)/scripts/assets-b64/CoastalRail.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/EveningSea.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/SeasideCafe.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/ShoreFlowers.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/StationCat.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/StationStory.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/StoryFlowers.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/StoryOcean.jpg.b64",
+				"$(SRCROOT)/scripts/assets-b64/StoryTicket.jpg.b64",
 			);
 			name = "Materialize assets from base64";
 			outputPaths = (
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/CoastalRail.imageset/CoastalRail.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/EveningSea.imageset/EveningSea.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/SeasideCafe.imageset/SeasideCafe.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/ShoreFlowers.imageset/ShoreFlowers.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/StationCat.imageset/StationCat.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/StationStory.imageset/StationStory.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/StoryFlowers.imageset/StoryFlowers.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/StoryOcean.imageset/StoryOcean.jpg",
+				"$(SRCROOT)/AuraDaysPhotos/Assets.xcassets/StoryTicket.imageset/StoryTicket.jpg",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
@@ -194,6 +239,14 @@
 				500000000000000000000010 /* AddEventView.swift in Sources */,
 				500000000000000000000012 /* AIService.swift in Sources */,
 				500000000000000000000013 /* ImageStore.swift in Sources */,
+				500000000000000000000025 /* ProfileEditorView.swift in Sources */,
+				500000000000000000000024 /* PostcardComposer.swift in Sources */,
+				500000000000000000000023 /* CapsuleViews.swift in Sources */,
+				500000000000000000000022 /* PlayView.swift in Sources */,
+				500000000000000000000021 /* PlayModels.swift in Sources */,
+				500000000000000000000020 /* LoginView.swift in Sources */,
+				500000000000000000000019 /* AuthStore.swift in Sources */,
+				500000000000000000000018 /* AuthCore.swift in Sources */,
 				500000000000000000000017 /* PhotoRenderer.swift in Sources */,
 				500000000000000000000016 /* NotificationService.swift in Sources */,
 			);
@@ -256,7 +309,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS_STRING = "zh-Hans";
-				MARKETING_VERSION = 2.2;
+				MARKETING_VERSION = 5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -314,7 +367,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS_STRING = "zh-Hans";
-				MARKETING_VERSION = 2.2;
+				MARKETING_VERSION = 5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -330,7 +383,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 50;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AuraDaysPhotos/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -341,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.2;
+				MARKETING_VERSION = 5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chuan.auradays;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -356,7 +409,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 50;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AuraDaysPhotos/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -367,7 +420,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.2;
+				MARKETING_VERSION = 5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.chuan.auradays;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;

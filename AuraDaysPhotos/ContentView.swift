@@ -3,19 +3,22 @@ import UniformTypeIdentifiers
 import Combine
 
 enum AuraTab: String, CaseIterable {
-    case days, album, ai, me
+    case days, album, play, me
     var title: String {
-        switch self { case .days: return "日子"; case .album: return "回忆"; case .ai: return "光影"; case .me: return "我的" }
+        switch self { case .days: return "日子"; case .album: return "回忆"; case .play: return "时光室"; case .me: return "我的" }
     }
     var icon: String {
-        switch self { case .days: return "calendar"; case .album: return "photo"; case .ai: return "sun.max"; case .me: return "person" }
+        switch self { case .days: return "calendar"; case .album: return "photo"; case .play: return "sparkles"; case .me: return "person" }
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject private var store: AuraStore
+    @EnvironmentObject private var account: AuthStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showWelcome = false
+    @AppStorage("aura.welcomed.v5") private var welcomed = false
     @State private var tab: AuraTab = .days
     @State private var selectedEvent: CountdownEvent?
     @Namespace private var dock
@@ -24,25 +27,42 @@ struct ContentView: View {
         ZStack {
             HomeView(selectedEvent: $selectedEvent).tabPage(tab == .days)
             AlbumView().tabPage(tab == .album)
-            AIEditView().tabPage(tab == .ai)
+            PlayView(openAlbum: { tab = .album }).tabPage(tab == .play)
             MeView(openAlbum: { tab = .album }).tabPage(tab == .me)
         }
+        .id(store.activeProfile)
+        .overlay { if account.isRestoring { Color.white.overlay { ProgressView("正在打开你的时光…").tint(Aura.sea) } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             glassDock.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 4)
                 .frame(maxWidth: 500).frame(maxWidth: .infinity)
         }
         .background(Aura.background)
+        .fullScreenCover(isPresented: $showWelcome) { LoginView(allowsGuest: true) }
         .fullScreenCover(item: $selectedEvent) { event in EventDetailView(event: event) }
         .alert("温馨提示", isPresented: Binding(get: { store.notice != nil && selectedEvent == nil }, set: { if !$0 { store.notice = nil } })) {
             Button("知道了") { store.notice = nil }
         } message: { Text(store.notice ?? "") }
         .task {
+            await account.restore()
+            store.switchProfile(to: account.session?.profileKey ?? "guest")
+            if !welcomed && account.session == nil { showWelcome = true }
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-login") { showWelcome = true }
+            if ProcessInfo.processInfo.arguments.contains("--preview-home") { showWelcome = false }
+            if ProcessInfo.processInfo.arguments.contains("--preview-play") { showWelcome = false; tab = .play }
             if ProcessInfo.processInfo.arguments.contains("--preview-detail"), let event = store.pinned {
+                showWelcome = false
                 selectedEvent = event
             }
             #endif
             await store.rescheduleReminders()
+        }
+        .onChange(of: account.session?.profileKey) { _, key in
+            guard !account.isRestoring else { return }
+            selectedEvent = nil
+            showWelcome = false
+            store.switchProfile(to: key ?? "guest")
+            Task { await store.rescheduleReminders() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             Task { await store.rescheduleReminders() }
@@ -51,7 +71,12 @@ struct ContentView: View {
             Task { await store.rescheduleReminders() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.rescheduleReminders() } }
+            if phase == .active {
+                Task {
+                    if account.isOffline && !account.isRestoring { await account.restore() }
+                    await store.rescheduleReminders()
+                }
+            }
         }
     }
 
@@ -87,10 +112,15 @@ private extension View {
 }
 
 struct MeView: View {
+    @EnvironmentObject private var account: AuthStore
     @EnvironmentObject private var store: AuraStore
     var openAlbum: () -> Void = {}
     @AppStorage("aura.haptics") private var haptics = true
     @State private var showAPI = false
+    @State private var showLogin = false
+    @State private var showConnection = false
+    @State private var showProfile = false
+    @State private var confirmLogout = false
     @State private var importFile = false
     @State private var exportURL: URL?
     @State private var showShare = false
@@ -104,6 +134,16 @@ struct MeView: View {
                         Text("我的").font(.largeTitle.bold())
                     }.auraEntrance()
                     profile.auraEntrance(1)
+                    if account.session == nil {
+                        PrimaryButton(title: "邮箱验证码登录", icon: "envelope") { account.resetFlow(); showLogin = true }
+                        Button("连接我的服务器") { showConnection = true }.font(.caption).foregroundStyle(Aura.sea)
+                    } else {
+                        HStack {
+                            Button("编辑昵称") { showProfile = true }
+                            Spacer()
+                            Button("退出登录", role: .destructive) { confirmLogout = true }
+                        }.font(.subheadline)
+                    }
                     VStack(spacing: 0) {
                         row("sparkles", "AI 设置", "可选连接 DeepSeek / OpenAI") { showAPI = true }
                         Divider().padding(.horizontal, 18)
@@ -121,12 +161,21 @@ struct MeView: View {
 
                     }.font(.subheadline).padding(20).hyperGlass().auraEntrance(3)
                     Button { showAbout = true } label: {
-                        Label("关于奥拉时光 2.2", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
+                        Label("关于奥拉时光 5.0", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
                     }.padding(.vertical, 10)
-                    Text("照片与日子保存在这台设备。仅在你使用 AI 功能时，相关文字或所选照片才会发送到对应服务。备份文件不包含照片或密钥。")
+                    Text("照片、日子与胶囊保存在本机。邮箱登录时会向所连接服务器发送邮箱与验证码；使用 AI 时会发送主动提交的文字或照片。日子备份包含事件信息。")
                         .font(.caption).foregroundStyle(Aura.secondary).lineSpacing(5)
                 }.auraPage().padding(.top, 22).padding(.bottom, 30)
             }.background(Aura.background).toolbar(.hidden, for: .navigationBar)
+                .sheet(isPresented: $showLogin) { LoginView() }
+                .sheet(isPresented: $showConnection) { ServerConnectionView() }
+                .sheet(isPresented: $showProfile) { ProfileEditorView() }
+                .alert("账号", isPresented: Binding(get: { account.logoutNotice != nil }, set: { if !$0 { account.logoutNotice = nil } })) {
+                    Button("好") { account.logoutNotice = nil }
+                } message: { Text(account.logoutNotice ?? "") }
+                .confirmationDialog("退出登录后，本账号的本机资料会保留，重新登录后可查看。", isPresented: $confirmLogout, titleVisibility: .visible) {
+                    Button("退出登录", role: .destructive) { Task { await account.signOut() } }
+                }
                 .sheet(isPresented: $showAPI) { APISettingsView() }
                 .sheet(isPresented: $showShare) { if let exportURL { ShareSheet(items: [exportURL]) } }
                 .fileImporter(isPresented: $importFile, allowedContentTypes: [.json]) { result in
@@ -135,7 +184,7 @@ struct MeView: View {
                 }
                 .alert("奥拉时光 · Aura", isPresented: $showAbout) {
                     Button("好") {}
-                } message: { Text("2.2 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
+                } message: { Text("5.0 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
         }
     }
 
@@ -144,9 +193,12 @@ struct MeView: View {
             Image(systemName: "sparkles").font(.system(size: 32, weight: .light)).foregroundStyle(Aura.sea)
                 .frame(width: 76, height: 84).background(Aura.sea.opacity(0.08), in: RoundedRectangle(cornerRadius: 25))
             VStack(alignment: .leading, spacing: 9) {
-                Text("我的收藏").font(.headline)
+                Text(account.session?.user.displayName ?? "我的收藏").font(.headline)
                 Text("\(store.events.count) 个日子   ·   \(store.photos.count) 份回忆").font(.subheadline).foregroundStyle(Aura.secondary)
-                APIStatusDot(connected: store.apiConnected)
+                if let session = account.session {
+                    Text(account.isOffline ? "离线浏览本机收藏" : session.mode == .demo ? "本机体验账号" : session.user.email).font(.caption2).foregroundStyle(Aura.sea)
+                } else { Text("访客 · 本机收藏").font(.caption2).foregroundStyle(Aura.secondary) }
+                Text("\(store.play.entries.count) 次今日留痕 · \(store.play.capsules.count) 个胶囊").font(.caption2).foregroundStyle(Aura.secondary)
             }
             Spacer(minLength: 0)
         }.padding(20).hyperGlass()

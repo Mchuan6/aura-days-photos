@@ -12,33 +12,71 @@ final class AuraStore: ObservableObject {
     @Published var searchText = ""
     @Published var notice: String?
     @Published private(set) var apiConnected = false
-    private let defaults: UserDefaults
+    @Published private(set) var play = PlayState()
+    @Published private(set) var activeProfile = "guest"
+    private var profileAvailable = true
+    private let library: LibraryPersistence
+    private var dataRevision = UUID()
+    private var copyOperation = UUID()
 
     init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+        library = LibraryPersistence(defaults: defaults)
         do {
-            events = try EventPersistence.load(defaults.data(forKey: "aura.events.v1"))
-            if defaults.data(forKey: "aura.events.v1") == nil { saveEvents() }
-        } catch {
-            defaults.set(defaults.data(forKey: "aura.events.v1"), forKey: "aura.events.recovery")
-            notice = "倒数日数据读取失败。已保留原始数据副本，请勿卸载 App。"
-        }
-        if let data = defaults.data(forKey: "aura.photos.v2") {
-            do { photos = try JSONDecoder().decode([SavedPhoto].self, from: data) }
-            catch {
-                defaults.set(data, forKey: "aura.photos.recovery")
-                notice = "相册索引读取失败，原始照片仍保留在本机。"
-            }
-        }
-        copies = defaults.dictionary(forKey: "aura.copies.v2") as? [String: String] ?? [:]
+            apply(try library.load(profile: "guest"))
+            try library.save(snapshot, profile: "guest")
+        } catch { profileAvailable = false; notice = "本机资料读取失败，已保留原始数据，请勿卸载 App。" }
         refreshAPIStatus()
+    }
+    private var snapshot: LibrarySnapshot { LibrarySnapshot(events: events, photos: photos, copies: copies, play: play) }
+    private func apply(_ value: LibrarySnapshot) {
+        events = value.events
+        photos = value.photos
+        copies = value.copies
+        play = value.play
+        searchText = ""
+    }
+    func switchProfile(to profile: String) {
+        guard profile != activeProfile else { return }
+        do {
+            try library.claimGuestIfNeeded(for: profile)
+            let value = try library.load(profile: profile)
+            dataRevision = UUID()
+            copyOperation = UUID()
+            isGeneratingCopy = false
+            activeProfile = profile
+            apply(value)
+            refreshAPIStatus()
+            profileAvailable = true
+        } catch {
+            activeProfile = profile
+            dataRevision = UUID()
+            apply(LibrarySnapshot())
+            profileAvailable = false
+            notice = "无法打开这个账号的本机资料，原始数据已保留。"
+        }
+    }
+    func recordToday(mood: String, note: String) {
+        play.record(mood: mood, note: String(note.prefix(500)))
+        persist()
+        Haptics.success()
+    }
+    func addCapsule(_ capsule: TimeCapsule) {
+        play.capsules.insert(capsule, at: 0)
+        persist()
+        Haptics.success()
+    }
+    func deleteCapsule(_ id: UUID) {
+        let filename = play.capsules.first(where: { $0.id == id })?.photoFilename
+        play.capsules.removeAll { $0.id == id }
+        persist()
+        removeImageIfUnused(filename)
     }
 
     var pinned: CountdownEvent? { events.first(where: { $0.isPinned }) ?? events.first }
     func photoCount(for id: UUID) -> Int { photos.filter { $0.eventID == id }.count }
     func copy(for event: CountdownEvent) -> String { copies[event.id.uuidString] ?? SampleData.localCopy(for: event) }
     func refreshAPIStatus() {
-        apiConnected = !KeychainStore.shared.read("deepseek_api_key").isEmpty || !KeychainStore.shared.read("openai_api_key").isEmpty
+        apiConnected = !KeychainStore.shared.readAPI("deepseek_api_key", profile: activeProfile).isEmpty || !KeychainStore.shared.readAPI("openai_api_key", profile: activeProfile).isEmpty
     }
 
     func saveEvent(_ event: CountdownEvent) {
@@ -47,7 +85,6 @@ final class AuraStore: ObservableObject {
         let previousBackground = previous?.backgroundImageName
         if let previous, previous.title != value.title || previous.targetDate != value.targetDate || previous.kind != value.kind {
             copies.removeValue(forKey: value.id.uuidString)
-            defaults.set(copies, forKey: "aura.copies.v2")
         }
         if value.isPinned { for i in events.indices { events[i].isPinned = false } }
         value.title = value.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,7 +101,6 @@ final class AuraStore: ObservableObject {
         // Keep photos; remove only their relationship to the deleted event.
         for i in photos.indices where photos[i].eventID == event.id { photos[i].eventID = nil }
         copies.removeValue(forKey: event.id.uuidString)
-        defaults.set(copies, forKey: "aura.copies.v2")
         saveEvents(); savePhotos()
         removeImageIfUnused(event.backgroundImageName)
     }
@@ -90,26 +126,29 @@ final class AuraStore: ObservableObject {
         photos.removeAll { $0.id == photo.id }; savePhotos(); removeImageIfUnused(photo.filename)
     }
     private func removeImageIfUnused(_ name: String?) {
-        guard let name, !photos.contains(where: { $0.filename == name }), !events.contains(where: { $0.backgroundImageName == name }) else { return }
+        guard let name, !library.referencesImage(name) else { return }
         ImageStore.remove(named: name)
     }
 
     func regenerateCopy(for event: CountdownEvent, mood: String = "") async {
         guard !isGeneratingCopy else { return }
+        let revision = dataRevision
+        let operation = UUID()
+        copyOperation = operation
         isGeneratingCopy = true
-        defer { isGeneratingCopy = false }
+        defer { if copyOperation == operation { isGeneratingCopy = false } }
         let text: String
         do {
             var value = event
             value.photoCount = photoCount(for: event.id)
-            text = try await AIService.shared.generateSentimentalCopy(for: value, mood: mood)
+            text = try await AIService.shared.generateSentimentalCopy(for: value, mood: mood, profile: activeProfile)
         } catch {
             text = SampleData.localCopy(for: event, variant: Int.random(in: 1...100))
-            if apiConnected { notice = "AI 暂时不可用，已为你切换为本地文案。" }
+            if revision == dataRevision && apiConnected { notice = "AI 暂时不可用，已为你切换为本地文案。" }
         }
-        guard events.contains(where: { $0.id == event.id }) else { return }
+        guard revision == dataRevision, events.contains(where: { $0.id == event.id }) else { return }
         copies[event.id.uuidString] = text
-        defaults.set(copies, forKey: "aura.copies.v2")
+        persist()
     }
 
     func exportEvents() throws -> URL {
@@ -130,20 +169,24 @@ final class AuraStore: ObservableObject {
         saveEvents()
     }
     func rescheduleReminders() async {
+        let revision = dataRevision
         objectWillChange.send()
+        await NotificationService.shared.selectProfile(activeProfile)
+        guard revision == dataRevision else { return }
         for event in events where event.reminderEnabled == true {
+            guard revision == dataRevision else { return }
             do { _ = try await NotificationService.shared.schedule(event) }
             catch { notice = "有提醒未能更新，请到事件编辑页重新保存。" }
         }
     }
-    private func saveEvents() {
-        do { defaults.set(try JSONEncoder().encode(events), forKey: "aura.events.v1") }
-        catch { notice = "倒数日保存失败，请重试。" }
+    private func saveEvents() { persist() }
+    private func savePhotos() { persist() }
+    private func persist() {
+        guard profileAvailable else { notice = "资料读取失败，暂时无法保存，请重新打开 App 后重试。"; return }
+        do { try library.save(snapshot, profile: activeProfile) }
+        catch { notice = "保存失败，请检查本机存储空间并重试。" }
     }
-    private func savePhotos() {
-        do { defaults.set(try JSONEncoder().encode(photos), forKey: "aura.photos.v2") }
-        catch { notice = "照片索引保存失败，请重试。" }
-    }
+
 }
 
 // MARK: - Keychain：API Key 只进系统钥匙串，不进 UserDefaults / 代码 / 日志
@@ -151,6 +194,13 @@ final class AuraStore: ObservableObject {
 struct KeychainStore {
     static let shared = KeychainStore()
     private init() {}
+
+    func readAPI(_ key: String, profile: String) -> String { read(apiKey(key, profile: profile)) }
+    @discardableResult
+    func saveAPI(_ value: String, for key: String, profile: String) -> Bool { save(value, for: apiKey(key, profile: profile)) }
+    @discardableResult
+    func deleteAPI(_ key: String, profile: String) -> Bool { delete(apiKey(key, profile: profile)) }
+    private func apiKey(_ key: String, profile: String) -> String { profile == "guest" ? key : "aura.api.\(profile).\(key)" }
 
     @discardableResult
     func save(_ value: String, for key: String) -> Bool {
@@ -184,12 +234,14 @@ struct KeychainStore {
         return value
     }
 
-    func delete(_ key: String) {
+    @discardableResult
+    func delete(_ key: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,
             kSecAttrService as String: "com.chuan.auradays",
         ]
-        SecItemDelete(query as CFDictionary)
+        let result = SecItemDelete(query as CFDictionary)
+        return result == errSecSuccess || result == errSecItemNotFound
     }
 }

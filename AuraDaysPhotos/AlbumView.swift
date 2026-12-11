@@ -248,12 +248,13 @@ struct PhotoImportButton: View {
         }.buttonStyle(BounceButtonStyle()).disabled(importing).accessibilityLabel("导入照片，最多二十张")
             .task(id: selection) {
                 guard !selection.isEmpty else { return }
+                let profile = store.activeProfile
                 importing = true; progress = 0
                 var failures = 0
                 for item in selection {
                     guard !Task.isCancelled else { break }
                     if let image = await ImageStore.image(from: item), !Task.isCancelled, let name = await ImageStore.saveAsync(image) {
-                        guard !Task.isCancelled else { ImageStore.remove(named: name); break }
+                        guard !Task.isCancelled && profile == store.activeProfile else { ImageStore.remove(named: name); break }
                         let validID = store.events.contains(where: { $0.id == eventID }) ? eventID : nil
                         store.addPhoto(filename: name, eventID: validID)
                     } else if !Task.isCancelled { failures += 1 }

@@ -116,6 +116,7 @@ struct AddEventView: View {
     }
     private func save() async {
         guard valid else { return }
+        let profile = store.activeProfile
         isSaving = true
         defer { isSaving = false }
         var value = event ?? CountdownEvent(title: title, emoji: emoji, targetDate: date, startDate: Date())
@@ -132,8 +133,10 @@ struct AddEventView: View {
         }
         if let selectedImage {
             guard let name = await ImageStore.saveAsync(selectedImage) else { error = "封面保存失败，请检查剩余存储空间。"; return }
+            guard profile == store.activeProfile else { ImageStore.remove(named: name); return }
             value.backgroundImageName = name
         }
+        guard profile == store.activeProfile else { return }
         store.saveEvent(value)
         do {
             let allowed = try await NotificationService.shared.schedule(value, requestPermission: true)
@@ -174,7 +177,7 @@ struct APISettingsView: View {
                     Button("保存密钥") { save() }.disabled(deepseek.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && openai.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button("清除所有密钥", role: .destructive) { confirmClear = true }.disabled(!hasDeepseek && !hasOpenai)
                 } footer: {
-                    Text("密钥保存在系统钥匙串，不写入备份或日志。状态仅表示已配置，不代表已验证连接。使用 AI 时，密钥会通过 HTTPS 发送给对应服务进行身份验证。")
+                    Text("各本机账号的密钥分别保存在系统钥匙串，不写入备份或日志。状态仅表示已配置，不代表已验证连接。使用 AI 时，密钥会通过 HTTPS 发送给对应服务进行身份验证。")
                 }
             }.scrollContentBackground(.hidden).background(Aura.background).navigationTitle("AI 设置").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -184,22 +187,22 @@ struct APISettingsView: View {
                 } message: { Text(message ?? "") }
                 .confirmationDialog("清除本机保存的 API 密钥？", isPresented: $confirmClear, titleVisibility: .visible) {
                     Button("清除", role: .destructive) {
-                        KeychainStore.shared.delete("deepseek_api_key"); KeychainStore.shared.delete("openai_api_key")
+                        KeychainStore.shared.deleteAPI("deepseek_api_key", profile: store.activeProfile); KeychainStore.shared.deleteAPI("openai_api_key", profile: store.activeProfile)
                         deepseek = ""; openai = ""; refresh()
                     }
                 }
         }
     }
     private func refresh() {
-        hasDeepseek = !KeychainStore.shared.read("deepseek_api_key").isEmpty
-        hasOpenai = !KeychainStore.shared.read("openai_api_key").isEmpty
+        hasDeepseek = !KeychainStore.shared.readAPI("deepseek_api_key", profile: store.activeProfile).isEmpty
+        hasOpenai = !KeychainStore.shared.readAPI("openai_api_key", profile: store.activeProfile).isEmpty
         store.refreshAPIStatus()
     }
     private func save() {
         var success = true
         for (value, key) in [(deepseek, "deepseek_api_key"), (openai, "openai_api_key")] {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && !KeychainStore.shared.save(trimmed, for: key) { success = false }
+            if !trimmed.isEmpty && !KeychainStore.shared.saveAPI(trimmed, for: key, profile: store.activeProfile) { success = false }
         }
         if success { deepseek = ""; openai = ""; Haptics.success() }
         refresh()

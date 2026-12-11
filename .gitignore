@@ -9,3 +9,6 @@ Payload/
 *.ipa
 *.xcresult
 __pycache__/
+
+build-simulator/
+screenshots/

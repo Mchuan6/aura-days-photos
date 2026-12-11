@@ -12,12 +12,21 @@ print(phones[0])
 xcrun simctl boot "$SIMULATOR_UDID" || true
 xcrun simctl bootstatus "$SIMULATOR_UDID" -b
 xcrun simctl install "$SIMULATOR_UDID" build-simulator/Build/Products/Debug-iphonesimulator/AuraDaysPhotos.app
-xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays
-sleep 3
 mkdir -p screenshots
+xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays --preview-login
+sleep 3
+xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/login.png
+xcrun simctl terminate "$SIMULATOR_UDID" com.chuan.auradays
+xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays --preview-home
+sleep 3
 xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/home.png
 
 xcrun simctl terminate "$SIMULATOR_UDID" com.chuan.auradays
 xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays --preview-detail
 sleep 3
 xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/detail.png
+
+xcrun simctl terminate "$SIMULATOR_UDID" com.chuan.auradays
+xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays --preview-play
+sleep 3
+xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/play.png

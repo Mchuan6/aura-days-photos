@@ -1,34 +1,11 @@
-# 验证记录
+# 5.0 验证记录
 
-日期：2026-12-11。基础版本：`fc523c3`。2.2 更新包含全屏曲面详情、高质量照片资源和三张扇形相片。工作环境：Linux x86_64，Swift 6.0.3，语言模式 Swift 5。最低 iOS 17，Mac CI 指定 Xcode 16.4。
+基础版本来自 GitHub `e06bc49`，保留 base64 资源还原阶段和唯一 Xcode object ID。工作环境为 Linux，Swift 6.0.3，项目语言模式 Swift 5，最低 iOS 17。
 
-已执行：
+实际执行的检查包括 Foundation 核心测试、22 个 Swift 源文件的编译器语法解析、Xcode 工程与资产引用校验、OpenStep 项目解析、plist / YAML / JSON 与所有捆绑照片校验、Git diff 格式检查。
 
-| 检查 | 结果 |
-|---|---|
-| `swift test` | 13 项通过，0 失败 |
-| `swiftc -frontend -parse AuraDaysPhotos/*.swift` | 14 个原生 Swift 源文件通过语法解析 |
-| `python3 scripts/validate_project.py` | 工程 source membership、ID、资源、图标、Info.plist、scheme 通过 |
-| OpenStep 工程解析 | `pbxproj` 解析通过 |
-| AppIcon / 详情照片 | 已打开检查，1024 × 1024，不透明 RGB PNG |
-| plist / JSON / scheme / workflow YAML | 格式校验通过 |
-| `git diff --check` | 通过 |
+核心测试包含原有日期/纪念日/备份兼容检查，新增邮箱规范化、验证码挑战绑定/过期/重发/尝试限制/重复使用、模拟 HTTP 端点请求、服务器错误与响应泄露边界、JSON 时间解析、账号数据迁移与隔离、中断恢复、胶囊图片引用保留、每日记录去重和夏令时下的连续天数。
 
-核心测试覆盖：
+认证与资料协调逻辑还通过 Linux 下的替代 UI 依赖类型检查，用于检查语言层面的初始化和调用问题。该检查不能验证 SwiftUI / UIKit 的 iOS SDK API。
 
-- 夏令时的 23 / 25 小时日、跨午夜，按自然日计算。
-- 过去日期保留符号，同一天返回 0。
-- 每年纪念日包含今天、过期自动跨年、闰日的非闰年映射。
-- 普通倒数与正数不自动改写目标日期。
-- v1 缺少新字段的数据仍可解码。
-- 已保存空数组与首次启动区分，损坏数据不静默替换为示例。
-- 正数/过期日显示，文案使用当前事件名称。
-- 备份和照片元数据序列化，重复导入去重、保留已有内容、移除外部图片引用与提醒。
-
-尚未执行的验证：
-
-- SwiftUI / UIKit / Core Image / UserNotifications 在 iOS SDK 下的类型检查与运行。
-- Mac CI 构建、模拟器首页与详情启动截图、真机 UI 和通知验收。
-- DeepSeek / OpenAI 真实请求（未提供密钥）。
-
-语法解析与 Foundation 测试不能替代 iOS 构建。仓库内已提供 Mac 工作流与交互验收清单；交付源码尚未推送，因此此处不把未来 CI 的检查记为已通过。
+尚未实际执行 iOS SDK 完整编译、模拟器交互、真机通知与邮件服务端联调。仓库内的 Mac 工作流将编译设备与模拟器 App，并可采集原生登录/首页/详情/时光室截图。此文档不把这些待运行的检查记为通过。

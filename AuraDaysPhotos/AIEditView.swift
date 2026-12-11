@@ -141,7 +141,7 @@ struct AIEditView: View {
                 .padding(14).background(Aura.sea.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
             Button {
                 if isWorking { aiTask?.cancel() }
-                else if KeychainStore.shared.read("openai_api_key").isEmpty { showAPI = true }
+                else if KeychainStore.shared.readAPI("openai_api_key", profile: store.activeProfile).isEmpty { showAPI = true }
                 else { confirmAI = true }
             } label: {
                 HStack {
@@ -155,20 +155,23 @@ struct AIEditView: View {
     }
     private func save() async {
         guard !isSaving else { return }
+        let profile = store.activeProfile
         isSaving = true
         defer { isSaving = false }
         guard let outputImage, let filename = await ImageStore.saveAsync(outputImage) else { message = "保存失败，请检查存储空间。"; return }
+        guard profile == store.activeProfile else { ImageStore.remove(named: filename); return }
         let validID = store.events.contains(where: { $0.id == eventID }) ? eventID : nil
         store.addPhoto(filename: filename, eventID: validID)
         Haptics.success(); message = "已保存到「回忆」，原片保持不变。"
     }
     private func runAI() async {
         guard let image = outputImage, !isWorking else { return }
+        let profile = store.activeProfile
         isWorking = true
         defer { isWorking = false }
         do {
-            let text = try await AIService.shared.photoAdvice(image: image, instruction: instruction)
-            try Task.checkCancellation(); result = text
+            let text = try await AIService.shared.photoAdvice(image: image, instruction: instruction, profile: profile)
+            try Task.checkCancellation(); if profile == store.activeProfile { result = text }
         } catch is CancellationError { }
         catch { if !Task.isCancelled { message = error.localizedDescription } }
     }

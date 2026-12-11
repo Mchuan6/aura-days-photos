@@ -38,3 +38,14 @@ for ref in scheme.findall(".//BuildableReference"):
     assert ref.attrib["BlueprintIdentifier"] in ids
 assert (ROOT / "Package.swift").is_file()
 print(f"PASS: {len(sources)} Swift sources, unique project IDs, resources, icon, Info.plist, shared scheme")
+
+manifest = ROOT / ".agents/skills/SOURCES.json"
+if manifest.exists():
+    skills = json.loads(manifest.read_text())
+    assert len(skills) == 6
+    for skill in skills:
+        directory = manifest.parent / skill["skill"]
+        assert (directory / "SKILL.md").is_file()
+        assert (directory / "LICENSE.upstream").is_file()
+        assert re.fullmatch(r"[0-9a-f]{40}", skill["commit"])
+    print("PASS: 6 GitHub skills with upstream commit and license")

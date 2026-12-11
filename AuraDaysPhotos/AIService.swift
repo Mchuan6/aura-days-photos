@@ -9,7 +9,9 @@ actor AIService {
 
     // MARK: - 时光文案（DeepSeek 优先，OpenAI 兜底）
 
-    func generateSentimentalCopy(for event: CountdownEvent, mood: String = "") async throws -> String {
+    func generateSentimentalCopy(for event: CountdownEvent, mood: String = "", profile: String) async throws -> String {
+        let deepseekKey = KeychainStore.shared.readAPI("deepseek_api_key", profile: profile)
+        let openAIKey = KeychainStore.shared.readAPI("openai_api_key", profile: profile)
         let days = event.headlineDays
         let prompt = """
         你是一位克制、诗意的中文散文作者。用户正在记录“\(event.title)”（\(event.subtitle)），
@@ -19,11 +21,11 @@ actor AIService {
         后面写珍惜当下和记忆。不要鸡汤，不要感叹号堆砌，不要分段标题，直接给正文。
         """
         // 先 DeepSeek-R1（reasoning 强，情感共鸣好），失败再试 GPT-4o。
-        if !KeychainStore.shared.read("deepseek_api_key").isEmpty {
+        if !deepseekKey.isEmpty {
             do {
                 return try await chat(
                     baseURL: "https://api.deepseek.com/v1/chat/completions",
-                    apiKey: KeychainStore.shared.read("deepseek_api_key"),
+                    apiKey: deepseekKey,
                     model: "deepseek-reasoner",
                     system: "你擅长用具体意象写温柔、克制的生活散文。",
                     user: prompt,
@@ -31,13 +33,13 @@ actor AIService {
                 )
             } catch {
                 try Task.checkCancellation()
-                guard !KeychainStore.shared.read("openai_api_key").isEmpty else { throw error }
+                guard !openAIKey.isEmpty else { throw error }
             }
         }
-        if !KeychainStore.shared.read("openai_api_key").isEmpty {
+        if !openAIKey.isEmpty {
             return try await chat(
                 baseURL: "https://api.openai.com/v1/chat/completions",
-                apiKey: KeychainStore.shared.read("openai_api_key"),
+                apiKey: openAIKey,
                 model: "gpt-4o",
                 system: "你擅长用具体意象写温柔、克制的生活散文。",
                 user: prompt,
@@ -50,10 +52,10 @@ actor AIService {
     // MARK: - 照片文字建议（GPT-4o Vision）
 
     /// Returns text advice; photos are sent only after the view's explicit submit confirmation.
-    func photoAdvice(image: UIImage, instruction: String) async throws -> String {
+    func photoAdvice(image: UIImage, instruction: String, profile: String) async throws -> String {
         guard let jpeg = image.jpegData(compressionQuality: 0.85) else { throw AIError.badImage }
         let base64 = jpeg.base64EncodedString()
-        let key = KeychainStore.shared.read("openai_api_key")
+        let key = KeychainStore.shared.readAPI("openai_api_key", profile: profile)
         guard !key.isEmpty else { throw AIError.noAPIKey }
         let body: [String: Any] = [
             "model": "gpt-4o",

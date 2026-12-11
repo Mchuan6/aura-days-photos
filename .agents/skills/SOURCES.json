@@ -1,0 +1,38 @@
+[
+  {
+    "skill": "swiftui-expert-skill",
+    "repository": "https://github.com/AvdLee/SwiftUI-Agent-Skill",
+    "commit": "62bd760f005093d1e2e4de5db156e456a5f96400",
+    "path": "skills/swiftui-expert-skill"
+  },
+  {
+    "skill": "swift-concurrency",
+    "repository": "https://github.com/AvdLee/Swift-Concurrency-Agent-Skill",
+    "commit": "3b1580d8398e0b5408b3bf0bada0e941a1cfc642",
+    "path": "skills/swift-concurrency"
+  },
+  {
+    "skill": "swiftui-pro",
+    "repository": "https://github.com/twostraws/SwiftUI-Agent-Skill",
+    "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+    "path": "swiftui-pro"
+  },
+  {
+    "skill": "mobile-ios-design",
+    "repository": "https://github.com/wshobson/agents",
+    "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+    "path": "plugins/ui-design/skills/mobile-ios-design"
+  },
+  {
+    "skill": "interaction-design",
+    "repository": "https://github.com/wshobson/agents",
+    "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+    "path": "plugins/ui-design/skills/interaction-design"
+  },
+  {
+    "skill": "auth-implementation-patterns",
+    "repository": "https://github.com/wshobson/agents",
+    "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+    "path": "plugins/developer-essentials/skills/auth-implementation-patterns"
+  }
+]

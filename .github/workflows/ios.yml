@@ -2,7 +2,8 @@ name: Build unsigned IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, "upgrade/**"]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -13,6 +14,21 @@ jobs:
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer || sudo xcode-select -p
+
+      - name: Materialize bundled assets
+        run: bash scripts/materialize_assets.sh
+
+      - name: Validate project and core behavior
+        run: |
+          python3 scripts/validate_project.py
+          swift test
+
+      - name: Compile simulator UI
+        run: |
+          xcodebuild -project AuraDaysPhotos.xcodeproj \
+            -scheme AuraDaysPhotos -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-simulator CODE_SIGNING_ALLOWED=NO build
 
       - name: Build (unsigned)
         run: |
@@ -32,6 +48,19 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AuraDaysPhotos-unsigned
+          name: AuraDaysPhotos-5.0-unsigned
           path: AuraDaysPhotos-unsigned.ipa
           retention-days: 90
+
+      - name: Capture native review screens
+        continue-on-error: true
+        run: bash scripts/simulator_smoke.sh
+
+      - name: Upload native review screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-simulator-preview
+          path: screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
