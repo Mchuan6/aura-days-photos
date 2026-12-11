@@ -1,7 +1,7 @@
 # 奥拉时光 Aura Days & Photos
 
 iOS 27 风格 Hyper-Glass（超透水晶玻璃）倒数日 + 智能相册 App。
-**白底 #FFFFFF / 雾面 #FAFAFC**，iOS 18+ 原生 SwiftUI，零第三方依赖。
+**白底 #FFFFFF / 雾面 #FAFAFC**，iOS 17+ 原生 SwiftUI，零第三方依赖。
 
 > 视觉方向：白底、克制、优雅。所有次要功能收进右上角 `...` 菜单，页面上不留冗余按钮。
 > 上一版你否定的“太丑 / 单相册”问题已按你的要求改了：白底 + 倒数日 + 相册，两个功能都是玻璃效果。
@@ -49,7 +49,7 @@ AuraDaysPhotos/
 └── .github/workflows/ios.yml   # 云端 Mac 编译未签名 .ipa（和圣诞树同一套路）
 ```
 
-Bundle ID：`com.chuan.auradays`，最低 iOS 18.0。
+Bundle ID：`com.chuan.auradays`，最低 iOS 17.0。
 
 ## 示例数据说明（重要）
 
