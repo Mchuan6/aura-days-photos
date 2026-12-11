@@ -77,14 +77,14 @@ enum SampleData {
         Calendar.current.date(byAdding: .day, value: -n, to: Date()) ?? Date()
     }
 
-    static var paris: CountdownEvent {
+    static var coastalTrip: CountdownEvent {
         CountdownEvent(
-            title: "离开巴黎",
+            title: "海边旅行",
             emoji: "✈️",
             targetDate: daysFromNow(14),
             kind: .countdown,
             startDate: daysAgo(76),
-            subtitle: "离别倒数",
+            subtitle: "沿海岸线出发",
             photoCount: 0,
             isPinned: true, isSample: true
         )
@@ -92,8 +92,8 @@ enum SampleData {
 
     static var events: [CountdownEvent] {
         [
-            paris,
-            CountdownEvent(title: "毕业离别倒数", emoji: "🎓", targetDate: daysFromNow(45),
+            coastalTrip,
+            CountdownEvent(title: "毕业典礼", emoji: "🎓", targetDate: daysFromNow(45),
                            kind: .countdown, startDate: daysAgo(30), subtitle: "毕业季", photoCount: 0, isSample: true),
             CountdownEvent(title: "妈妈生日", emoji: "🎂", targetDate: daysFromNow(8),
                            kind: .countdown, startDate: daysAgo(20), subtitle: "家人", photoCount: 0, isSample: true),

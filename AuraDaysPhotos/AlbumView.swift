@@ -1,114 +1,234 @@
 import SwiftUI
 import PhotosUI
 
+private struct GalleryFrame: Identifiable {
+    let id: String
+    let title: String
+    let caption: String
+    let photo: SavedPhoto?
+
+    init(photo: SavedPhoto) {
+        self.photo = photo
+        id = photo.id.uuidString
+        title = photo.title
+        caption = photo.createdAt.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
+    }
+
+    init(asset: String, title: String) {
+        id = asset
+        self.title = title
+        caption = "示例相册"
+        photo = nil
+    }
+
+    static let examples = [
+        GalleryFrame(asset: "StationCat", title: "海边的午后"),
+        GalleryFrame(asset: "SeasideCafe", title: "咖啡放凉之前"),
+        GalleryFrame(asset: "ShoreFlowers", title: "沿岸的小花"),
+        GalleryFrame(asset: "CoastalRail", title: "沿海列车"),
+        GalleryFrame(asset: "EveningSea", title: "落日时分")
+    ]
+}
+
 struct AlbumView: View {
     @EnvironmentObject private var store: AuraStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var eventID: UUID? = nil
     var presentedAsSheet = false
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var showSearch = false
     @State private var favoritesOnly = false
     @State private var newestFirst = true
+    @State private var activeGroup = GroupFilter.all
     @State private var selectedPhoto: SavedPhoto?
-    @State private var groupedByEvent = false
+    @State private var focusedID: String?
 
-    private var filtered: [SavedPhoto] {
-        store.photos.filter { photo in
-            let eventTitle = store.events.first(where: { $0.id == photo.eventID })?.title ?? ""
-            return (eventID == nil || photo.eventID == eventID) && (!favoritesOnly || photo.isFavorite)
-                && (query.isEmpty || "\(photo.title) \(eventTitle)".localizedCaseInsensitiveContains(query))
-        }.sorted { newestFirst ? $0.createdAt > $1.createdAt : $0.createdAt < $1.createdAt }
+    private enum GroupFilter: Hashable {
+        case all, unlinked, event(UUID)
+        func includes(_ photo: SavedPhoto) -> Bool {
+            switch self {
+            case .all: return true
+            case .unlinked: return photo.eventID == nil
+            case .event(let id): return photo.eventID == id
+            }
+        }
     }
-    private var eventGroups: [CountdownEvent] { store.events.filter { event in filtered.contains { $0.eventID == event.id } } }
+
+    private var showingExamples: Bool { store.photos.isEmpty && eventID == nil }
+    private var frames: [GalleryFrame] {
+        if showingExamples { return GalleryFrame.examples }
+        let titles = Dictionary(uniqueKeysWithValues: store.events.map { ($0.id, $0.title) })
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let photos = store.photos.filter { photo in
+            let relatedTitle = photo.eventID.flatMap { titles[$0] } ?? ""
+            return (eventID == nil || photo.eventID == eventID)
+                && activeGroup.includes(photo)
+                && (!favoritesOnly || photo.isFavorite)
+                && (search.isEmpty || "\(photo.title) \(relatedTitle)".localizedCaseInsensitiveContains(search))
+        }
+        return photos.sorted { newestFirst ? $0.createdAt > $1.createdAt : $0.createdAt < $1.createdAt }
+            .map(GalleryFrame.init(photo:))
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 24) {
-                    header.auraEntrance()
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Aura.violet)
-                        TextField("搜索照片名称或关联日子", text: $query).font(.subheadline)
-                        if !query.isEmpty {
-                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Aura.secondary) }.accessibilityLabel("清除搜索")
+        let items = frames
+        return NavigationStack {
+            GeometryReader { viewport in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 15) {
+                        header
+                        if showSearch && !showingExamples {
+                            HStack {
+                                Image(systemName: "magnifyingglass").foregroundStyle(Aura.sea)
+                                TextField("照片名称或日子", text: $query).submitLabel(.search)
+                                Button("取消") { showSearch = false; query = "" }
+                            }.padding(.horizontal, 16).frame(minHeight: 48).background(Aura.mist, in: Capsule())
                         }
-                    }.padding(15).hyperGlass(radius: 19).auraEntrance(1)
-                    HStack(spacing: 10) {
-                        filterPill("所有回忆", selected: !favoritesOnly) { favoritesOnly = false }
-                        filterPill("我的珍藏", selected: favoritesOnly) { favoritesOnly = true }
-                        Spacer()
-                        Menu {
-                            Button(newestFirst ? "最早导入优先" : "最近导入优先") { newestFirst.toggle() }
-                            Toggle("按日子分组", isOn: $groupedByEvent)
-                        } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).foregroundStyle(Aura.secondary) }
-                        .accessibilityLabel("排序和分组")
-                    }
-                    if filtered.isEmpty {
-                        AuraEmptyState(icon: "photo.on.rectangle.angled", title: query.isEmpty && !favoritesOnly ? "让回忆，有迹可循" : "没有找到照片", message: query.isEmpty && !favoritesOnly ? "导入喜欢的照片，为它命名，\n和一个特别的日子放在一起。" : "试试其他名称，或查看所有回忆。")
-                    } else if groupedByEvent {
-                        ForEach(eventGroups) { event in
-                            VStack(alignment: .leading, spacing: 14) {
-                                Text("\(event.emoji) \(event.title)").font(.headline)
-                                photoGrid(filtered.filter { $0.eventID == event.id })
-                            }
+                        if items.isEmpty {
+                            AuraEmptyState(icon: "photo.on.rectangle.angled", title: "这里还没有照片",
+                                           message: "点击右上角导入照片，或调整当前筛选。")
+                        } else {
+                            filmViewer(items, size: viewport.size)
                         }
-                        if filtered.contains(where: { $0.eventID == nil }) {
-                            Text("日常片段").font(.headline)
-                            photoGrid(filtered.filter { $0.eventID == nil })
-                        }
-                    } else { photoGrid(filtered) }
-                    Label("仅导入你选择的照片 · 离线可用", systemImage: "lock.shield").font(.caption2).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity).padding(.vertical, 10)
-                }.auraPage().padding(.top, 22).padding(.bottom, 25)
-            }.background(Aura.background)
-                .navigationTitle("时光相册").navigationBarTitleDisplayMode(.inline)
-                .toolbar(presentedAsSheet ? .visible : .hidden, for: .navigationBar)
-                .toolbar { if presentedAsSheet { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } } }
-                .sheet(item: $selectedPhoto) { PhotoDetailView(photo: $0) }
+                    }.auraPage().padding(.top, 12).padding(.bottom, 8)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background(Aura.background)
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $selectedPhoto) { PhotoDetailView(photo: $0) }
+            .onChange(of: store.events.map(\.id)) { _, ids in
+                if case .event(let id) = activeGroup, !ids.contains(id) { activeGroup = .all }
+            }
         }
     }
+
     private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("LIFE, IN LITTLE FRAMES").font(.caption2.bold()).tracking(2).foregroundStyle(Aura.violet)
-                Text(eventID == nil ? "回忆有了形状" : "这一天的回忆").font(.system(size: 28, weight: .bold, design: .rounded))
-                Text("\(filtered.count) 张照片 · 用照片，留住时光").font(.caption).foregroundStyle(Aura.secondary)
-            }
-            Spacer(minLength: 5)
-            PhotoImportButton(eventID: eventID)
-        }
-    }
-    private func filterPill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 15).padding(.vertical, 10)
-                .foregroundStyle(selected ? Aura.violet : Aura.secondary)
-                .background(selected ? Aura.violet.opacity(0.1) : .clear, in: Capsule())
-        }.buttonStyle(BounceButtonStyle())
-    }
-    private func photoGrid(_ photos: [SavedPhoto]) -> some View {
-        HStack(alignment: .top, spacing: 13) {
-            photoColumn(photos.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element), tallFirst: true)
-            photoColumn(photos.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element), tallFirst: false)
-        }
-    }
-    private func photoColumn(_ photos: [SavedPhoto], tallFirst: Bool) -> some View {
-        LazyVStack(spacing: 15) {
-            ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                Button { Haptics.tap(); selectedPhoto = photo } label: {
-                    VStack(alignment: .leading, spacing: 9) {
-                        LocalPhoto(name: photo.filename, maxPixels: 700)
-                            .frame(height: (index.isMultiple(of: 2) == tallFirst) ? 225 : 174)
-                            .clipShape(RoundedRectangle(cornerRadius: 23))
-                            .overlay(alignment: .topTrailing) {
-                                if photo.isFavorite {
-                                    Image(systemName: "heart.fill").font(.caption).foregroundStyle(.white).padding(9).background(.black.opacity(0.2), in: Circle()).padding(9)
-                                }
-                            }
-                        Text(photo.title).font(.subheadline.weight(.medium)).foregroundStyle(Aura.ink).lineLimit(1)
-                        Text(photo.createdAt.formatted(.dateTime.month().day())).font(.caption2).foregroundStyle(Aura.secondary)
+        HStack {
+            Text(eventID == nil ? "回忆" : "关联回忆").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if !showingExamples {
+                Menu {
+                    Button { showSearch = true } label: { Label("搜索照片", systemImage: "magnifyingglass") }
+                    Toggle("只看珍藏", isOn: $favoritesOnly)
+                    Button { newestFirst.toggle() } label: { Label(newestFirst ? "最早导入优先" : "最近导入优先", systemImage: "arrow.up.arrow.down") }
+                    if eventID == nil {
+                        Picker("按日子查看", selection: $activeGroup) {
+                            Text("全部日子").tag(GroupFilter.all)
+                            Text("日常片段").tag(GroupFilter.unlinked)
+                            ForEach(store.events) { event in Text(event.title).tag(GroupFilter.event(event.id)) }
+                        }
                     }
-                }.buttonStyle(BounceButtonStyle()).auraEntrance(index)
+                } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
+                .foregroundStyle(favoritesOnly || activeGroup != .all ? Aura.sea : Aura.secondary)
+                .accessibilityLabel("搜索和筛选照片")
             }
-        }.frame(maxWidth: .infinity)
+            PhotoImportButton(eventID: eventID)
+            if presentedAsSheet { GlassIconButton(systemImage: "xmark", label: "关闭相册") { dismiss() } }
+        }
+    }
+
+    private func filmViewer(_ items: [GalleryFrame], size: CGSize) -> some View {
+        let selection = Binding<String>(
+            get: { items.first(where: { $0.id == focusedID })?.id ?? items[0].id },
+            set: { focusedID = $0 }
+        )
+        let selected = selection.wrappedValue
+        let index = items.firstIndex(where: { $0.id == selected }) ?? 0
+        let availableWidth = min(max(size.width - 36, 1), 680)
+        let height = max(230, min(availableWidth * 1.22, size.height - 185, 600))
+        return VStack(spacing: 13) {
+            TabView(selection: selection) {
+                ForEach(items) { frame in
+                    pictureCard(frame).tag(frame.id)
+                }
+            }.tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(items) { frame in
+                            let active = frame.id == selected
+                            Button {
+                                Haptics.tap()
+                                withAnimation(reduceMotion ? nil : Aura.spring) { focusedID = frame.id }
+                            } label: {
+                                frameImage(frame, maxPixels: 220)
+                                    .frame(width: min(74, max(46, (availableWidth - 36) / 5)), height: 62)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .padding(2)
+                                    .overlay {
+                                        if active {
+                                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                .strokeBorder(Aura.sea, lineWidth: 2)
+                                        }
+                                    }
+                            }.id(frame.id).buttonStyle(BounceButtonStyle())
+                                .accessibilityLabel(frame.title).accessibilityAddTraits(active ? .isSelected : [])
+                        }
+                    }.padding(.vertical, 2)
+                }
+                .onChange(of: selected, initial: true) { _, id in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+            Text("\(index + 1) / \(items.count)").font(.caption.monospacedDigit()).foregroundStyle(Aura.secondary)
+                .accessibilityLabel("第 \(index + 1) 张，共 \(items.count) 张")
+        }
+    }
+
+    private func pictureCard(_ frame: GalleryFrame) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            frameImage(frame, maxPixels: 1400)
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.5),
+                .init(color: .black.opacity(0.65), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(frame.title).font(.title3.bold()).lineLimit(2)
+                Text(frame.caption).font(.caption.weight(.medium))
+            }.foregroundStyle(.white).padding(.leading, 22).padding(.trailing, 80).padding(.bottom, 20)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .overlay {
+            if let photo = frame.photo {
+                Button { selectedPhoto = photo } label: {
+                    Color.clear.contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                }.buttonStyle(.plain).accessibilityLabel("打开照片，\(frame.title)")
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let photo = frame.photo {
+                Button {
+                    var updated = photo
+                    updated.isFavorite.toggle()
+                    store.updatePhoto(updated)
+                    Haptics.tap()
+                } label: {
+                    Image(systemName: photo.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(.white).frame(width: 46, height: 46)
+                        .background(.black.opacity(0.3), in: Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.6), lineWidth: 1) }
+                }.buttonStyle(BounceButtonStyle()).padding(14)
+                    .accessibilityLabel(photo.isFavorite ? "取消珍藏" : "珍藏照片")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func frameImage(_ frame: GalleryFrame, maxPixels: Int) -> some View {
+        if let photo = frame.photo {
+            LocalPhoto(name: photo.filename, maxPixels: maxPixels)
+        } else {
+            GeometryReader { geometry in
+                Image(frame.id).resizable().scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+            }.accessibilityHidden(true)
+        }
     }
 }
 
@@ -122,9 +242,9 @@ struct PhotoImportButton: View {
     var body: some View {
         PhotosPicker(selection: $selection, maxSelectionCount: 20, matching: .images) {
             Group {
-                if importing { VStack(spacing: 3) { ProgressView().tint(Aura.violet); Text("\(progress)/\(selection.count)").font(.system(size: 8)) } }
-                else { Image(systemName: "plus").font(.title3.weight(.medium)) }
-            }.foregroundStyle(Aura.violet).frame(width: 46, height: 46).background(Aura.violet.opacity(0.1), in: Circle())
+                if importing { VStack(spacing: 3) { ProgressView().tint(Aura.sea); Text("\(progress)/\(selection.count)").font(.system(size: 8)) } }
+                else { Image(systemName: "photo.badge.plus").font(.title3.weight(.medium)) }
+            }.foregroundStyle(Aura.sea).frame(width: 46, height: 46).glassCapsule()
         }.buttonStyle(BounceButtonStyle()).disabled(importing).accessibilityLabel("导入照片，最多二十张")
             .task(id: selection) {
                 guard !selection.isEmpty else { return }
@@ -167,7 +287,7 @@ struct PhotoDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     Group {
-                        if let image { Image(uiImage: image).resizable().scaledToFit() }
+                        if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)) }
                         else if loaded { AuraEmptyState(icon: "photo", title: "无法读取这张照片", message: "本机照片文件可能已丢失，请重新导入。") }
                         else { ProgressView().frame(height: 240) }
                     }.frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 25))
@@ -190,7 +310,7 @@ struct PhotoDetailView: View {
                         HStack {
                             Button {
                                 var value = current; value.isFavorite.toggle(); store.updatePhoto(value); Haptics.tap()
-                            } label: { Image(systemName: current.isFavorite ? "heart.fill" : "heart").foregroundStyle(Aura.violet) }.accessibilityLabel(current.isFavorite ? "取消珍藏" : "珍藏照片")
+                            } label: { Image(systemName: current.isFavorite ? "heart.fill" : "heart").foregroundStyle(Aura.sea) }.accessibilityLabel(current.isFavorite ? "取消珍藏" : "珍藏照片")
                             Menu {
                                 Button { showShare = true } label: { Label("分享照片", systemImage: "square.and.arrow.up") }.disabled(image == nil)
                                 Button(role: .destructive) { confirmDelete = true } label: { Label("删除本机副本", systemImage: "trash") }

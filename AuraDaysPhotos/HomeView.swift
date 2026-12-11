@@ -1,132 +1,119 @@
 import SwiftUI
 
 private enum EventFilter: String, CaseIterable {
-    case all = "全部", countdown = "倒数", elapsed = "已过", anniversary = "每年"
+    case all = "全部类型", countdown = "倒数日", elapsed = "正数日", anniversary = "每年纪念"
+    func includes(_ event: CountdownEvent) -> Bool {
+        switch self {
+        case .all: return true
+        case .countdown: return event.kind == .countdown
+        case .elapsed: return event.kind == .elapsed
+        case .anniversary: return event.kind == .anniversary
+        }
+    }
 }
 
 struct HomeView: View {
     @EnvironmentObject private var store: AuraStore
     @Binding var selectedEvent: CountdownEvent?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAdd = false
     @State private var showAPI = false
     @State private var filter: EventFilter = .all
     @State private var ascending = true
+    @State private var showSearch = false
+    @FocusState private var searchFocused: Bool
     @State private var confirmSamples = false
     @State private var editing: CountdownEvent?
 
-    private var isSearching: Bool { !store.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var query: String { store.searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var browsing: Bool { filter == .all && !showSearch }
     private var visibleEvents: [CountdownEvent] {
-        let query = store.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pinnedID = browsing ? store.pinned?.id : nil
         return store.events.filter { event in
-            let matches = query.isEmpty || "\(event.title) \(event.subtitle) \(event.emoji)".localizedCaseInsensitiveContains(query)
-            let matchesKind = filter == .all || (filter == .countdown && event.kind == .countdown)
-                || (filter == .elapsed && event.kind == .elapsed) || (filter == .anniversary && event.kind == .anniversary)
-            return matches && matchesKind && (isSearching || filter != .all || event.id != store.pinned?.id)
+            event.id != pinnedID && filter.includes(event) &&
+            (query.isEmpty || "\(event.title) \(event.subtitle) \(event.emoji)".localizedCaseInsensitiveContains(query))
         }.sorted { ascending ? $0.headlineDays < $1.headlineDays : $0.headlineDays > $1.headlineDays }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 25) {
-                    heading.auraEntrance()
-                    searchBar.auraEntrance(1)
-                    if !isSearching && filter == .all, let event = store.pinned {
-                        EventHeroCard(event: event, photoCount: store.photoCount(for: event.id)) {
-                            Haptics.tap(); selectedEvent = event
-                        }.auraEntrance(2)
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    header.auraEntrance()
+                    if showSearch {
+                        HStack {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Aura.sea)
+                            TextField("名称、备注或图标", text: $store.searchText)
+                                .focused($searchFocused).submitLabel(.search)
+                            Button("取消") { showSearch = false; store.searchText = "" }
+                        }.padding(.horizontal, 16).frame(minHeight: 48).background(Aura.mist, in: Capsule())
                     }
-                    filterBar.auraEntrance(3)
-                    eventsSection
+                    if browsing, let event = store.pinned {
+                        EventHeroCard(event: event) {
+                            Haptics.tap()
+                            selectedEvent = event
+                        }.auraEntrance(1)
+                    }
                     if store.events.isEmpty {
-                        AuraEmptyState(icon: "calendar.badge.plus", title: "好日子，从这里开始", message: "生日、旅行、纪念日……\n把下一份期待交给时光。")
-                        PrimaryButton(title: "记录第一个日子", icon: "plus") { showAdd = true }
+                        AuraEmptyState(icon: "calendar.badge.plus", title: "还没有日子", message: "选一个日期，记下你的第一份期待。")
+                        PrimaryButton(title: "新建日子", icon: "plus") { showAdd = true }
+                    } else {
+                        agenda
                     }
-                    footer
-                }.auraPage().padding(.top, 12).padding(.bottom, 28)
+                }.auraPage().padding(.top, 12).padding(.bottom, 18)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Aura.background)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showAdd) { AddEventView() }
             .sheet(item: $editing) { AddEventView(event: $0) }
             .sheet(isPresented: $showAPI) { APISettingsView() }
-            .confirmationDialog("移除示例日子？你自己创建的日子和已导入照片会保留。", isPresented: $confirmSamples, titleVisibility: .visible) {
+            .confirmationDialog("移除示例日子？自己创建的日子和照片会保留。", isPresented: $confirmSamples, titleVisibility: .visible) {
                 Button("移除示例", role: .destructive) { Task { await store.removeSamples() } }
             }
         }
     }
 
-    private var heading: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text("AURA / DAYS").font(.system(size: 11, weight: .bold, design: .rounded)).tracking(3).foregroundStyle(Aura.violet)
-                Text("把期待，交给时光").font(.system(size: 27, weight: .bold, design: .rounded)).minimumScaleFactor(0.75).lineLimit(1)
-                Text(Date().formatted(.dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
-                    .font(.caption).foregroundStyle(Aura.secondary)
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Date().formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
+                    .font(.subheadline).foregroundStyle(Aura.secondary)
+                Text("倒数日").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             }
-            Spacer(minLength: 8)
-            Button { Haptics.tap(); showAdd = true } label: {
-                Image(systemName: "plus").font(.title3.weight(.medium)).foregroundStyle(.white)
-                    .frame(width: 46, height: 46).background(Aura.violet, in: Circle())
-                    .shadow(color: Aura.violet.opacity(0.25), radius: 12, y: 6)
-            }.buttonStyle(BounceButtonStyle()).accessibilityLabel("新建日子")
-            Menu {
-                Button { showAPI = true } label: { Label("AI 设置", systemImage: "sparkles") }
-                Button { ascending.toggle() } label: { Label(ascending ? "按天数降序" : "按天数升序", systemImage: "arrow.up.arrow.down") }
-                if store.events.contains(where: { $0.isSample == true }) {
-                    Button(role: .destructive) { confirmSamples = true } label: { Label("移除示例日子", systemImage: "trash") }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.headline).foregroundStyle(Aura.secondary).frame(width: 36, height: 44)
-            }.accessibilityLabel("更多操作")
+            Spacer()
+            GlassIconButton(systemImage: "plus", label: "新建日子") { showAdd = true }
         }
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Aura.violet.opacity(0.7))
-            TextField("寻找一个值得记住的日子", text: $store.searchText).font(.subheadline).submitLabel(.search)
-            if isSearching {
-                Button { store.searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Aura.secondary) }
-                    .accessibilityLabel("清除搜索")
-            }
-        }.padding(15).hyperGlass(radius: 19)
-    }
-
-    private var filterBar: some View {
-        HStack(spacing: 7) {
-            ForEach(EventFilter.allCases, id: \.self) { item in
-                Button {
-                    Haptics.tap()
-                    withAnimation(reduceMotion ? nil : Aura.spring) { filter = item }
+    private var agenda: some View {
+        let events = visibleEvents
+        return LazyVStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(showSearch ? "搜索结果" : filter != .all ? filter.rawValue : "我的日程")
+                    .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Menu {
+                    Button { showSearch = true; searchFocused = true } label: { Label("搜索日子", systemImage: "magnifyingglass") }
+                    Picker("日子类型", selection: $filter) {
+                        ForEach(EventFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Button { ascending.toggle() } label: { Label(ascending ? "按天数降序" : "按天数升序", systemImage: "arrow.up.arrow.down") }
+                    Button { showAPI = true } label: { Label("AI 设置", systemImage: "sparkles") }
+                    if store.events.contains(where: { $0.isSample == true }) {
+                        Button(role: .destructive) { confirmSamples = true } label: { Label("移除示例日子", systemImage: "trash") }
+                    }
                 } label: {
-                    Text(item.rawValue).font(.subheadline.weight(filter == item ? .semibold : .regular))
-                        .padding(.horizontal, 15).padding(.vertical, 10)
-                        .foregroundStyle(filter == item ? .white : Aura.secondary)
-                        .background(filter == item ? Aura.ink : Color.clear, in: Capsule())
-                }.buttonStyle(BounceButtonStyle()).accessibilityAddTraits(filter == item ? .isSelected : [])
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                        .foregroundStyle(filter == .all ? Aura.secondary : Aura.sea)
+                }.accessibilityLabel("搜索、筛选和更多操作")
             }
-            Spacer(minLength: 0)
-            Text("\(store.events.count)").font(.caption.monospacedDigit()).foregroundStyle(Aura.secondary)
-        }
-    }
-
-    private var eventsSection: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            if !store.events.isEmpty {
-                HStack {
-                    Text(isSearching ? "搜索结果" : "日子慢慢，期待满满").font(.headline)
-                    Spacer()
-                    Text("\(visibleEvents.count) 个日子").font(.caption).foregroundStyle(Aura.secondary)
-                }
+            if events.isEmpty {
+                Text(browsing ? "新建的其他日子会出现在这里。" : "没有匹配的日子。")
+                    .font(.subheadline).foregroundStyle(Aura.secondary).padding(.vertical, 18)
             }
-            if visibleEvents.isEmpty && !store.events.isEmpty {
-                AuraEmptyState(icon: isSearching ? "magnifyingglass" : "leaf", title: isSearching ? "还没找到这个日子" : "这里暂时没有日子", message: isSearching ? "试试名称、备注或图标。" : "点击右上角 +，添加一份新的期待。")
-            }
-            ForEach(Array(visibleEvents.enumerated()), id: \.element.id) { index, event in
-                Button { Haptics.tap(); selectedEvent = event } label: { EventRow(event: event, photoCount: store.photoCount(for: event.id)) }
-                    .buttonStyle(BounceButtonStyle()).auraEntrance(index)
+            ForEach(events) { event in
+                Button { Haptics.tap(); selectedEvent = event } label: { EventRow(event: event) }
+                    .buttonStyle(BounceButtonStyle())
                     .contextMenu {
                         Button { store.pin(event) } label: { Label("置顶", systemImage: "pin") }
                         Button { editing = event } label: { Label("编辑", systemImage: "pencil") }
@@ -134,20 +121,12 @@ struct HomeView: View {
             }
         }
     }
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Rectangle().fill(Aura.violet.opacity(0.15)).frame(height: 1)
-            Text("让每一天，都有回响").font(.system(size: 10)).tracking(2).foregroundStyle(Aura.secondary).fixedSize()
-            Rectangle().fill(Aura.violet.opacity(0.15)).frame(height: 1)
-        }.padding(.top, 8).accessibilityHidden(true)
-    }
 }
 
 struct EventHeroCard: View {
     var event: CountdownEvent
-    var photoCount: Int
     var action: (() -> Void)? = nil
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 80
     var body: some View {
         Group {
             if let action { Button(action: action) { card }.buttonStyle(BounceButtonStyle()) }
@@ -155,57 +134,53 @@ struct EventHeroCard: View {
         }.accessibilityElement(children: .combine)
     }
     private var card: some View {
-            ZStack(alignment: .leading) {
-                HeroBackground(imageName: event.backgroundImageName)
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Label("特别期待", systemImage: "pin.fill").font(.caption2.weight(.semibold)).tracking(1)
-                        Spacer()
-                        Text(event.emoji).font(.title3)
-                    }.foregroundStyle(.white.opacity(0.85))
-                    Spacer(minLength: 6)
-                    Text(event.title).font(.title2.bold()).lineLimit(2)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(event.headlineDays)").font(.system(size: 82, weight: .light, design: .rounded)).tracking(-4).minimumScaleFactor(0.5).lineLimit(1)
-                            .contentTransition(.numericText())
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("天").font(.title3.weight(.medium))
-                            Text(event.statusLabel).font(.caption2).foregroundStyle(.white.opacity(0.75))
-                        }
-                    }
-                    HStack {
-                        Text(event.targetText).font(.caption)
-                        Spacer()
-                        Label("\(photoCount) 份回忆", systemImage: "photo.on.rectangle").font(.caption)
-                    }.foregroundStyle(.white.opacity(0.8))
-                    GlassProgressBar(progress: event.progress)
-                }.padding(25).foregroundStyle(.white)
-            }.frame(height: 332).clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 32).stroke(.white.opacity(0.4), lineWidth: 1))
-                .shadow(color: Color(hex: "82749D").opacity(0.2), radius: 20, y: 10)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(event.title).font(.title2.bold()).lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text("\(event.headlineDays)")
+                    .font(.system(size: min(numberSize, 108), weight: .regular, design: .serif))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55).contentTransition(.numericText())
+                Text("天").font(.title3.weight(.medium))
+            }
+            Text("\(event.statusLabel) · \(event.targetText)").font(.subheadline.weight(.medium))
+        }
+        .multilineTextAlignment(.leading).foregroundStyle(.white)
+        .padding(24).frame(maxWidth: .infinity, minHeight: 250, alignment: .leading)
+        .background { HeroBackground(imageName: event.backgroundImageName) }
+        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
     }
 }
 
 struct EventRow: View {
     var event: CountdownEvent
-    var photoCount: Int
+    private var date: Date { event.kind == .elapsed ? event.startDate : event.effectiveTarget }
     var body: some View {
-        HStack(spacing: 15) {
-            Text(event.emoji).font(.system(size: 27)).frame(width: 57, height: 62)
-                .background(Aura.violet.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
-            VStack(alignment: .leading, spacing: 7) {
-                Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(Aura.ink).lineLimit(2)
-                HStack(spacing: 6) {
-                    Text(event.kind == .elapsed ? "始于 \(event.startDate.formatted(.dateTime.year().month().day()))" : event.targetText)
-                    if event.reminderEnabled == true { Image(systemName: "bell.badge") }
-                }.font(.system(size: 10)).foregroundStyle(Aura.secondary)
-                if photoCount > 0 { Text("\(photoCount) 份回忆").font(.caption2).foregroundStyle(Aura.violet) }
+        HStack(spacing: 14) {
+            VStack(spacing: 1) {
+                Text("\(Calendar.current.component(.month, from: date))月").font(.caption2.weight(.medium))
+                Text(String(format: "%02d", Calendar.current.component(.day, from: date)))
+                    .font(.system(size: 24, weight: .regular, design: .serif)).monospacedDigit()
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("\(event.headlineDays)").font(.system(size: 31, weight: .medium, design: .rounded)).foregroundStyle(Aura.violet).contentTransition(.numericText())
-                Text(event.daysRemaining == 0 && event.kind != .elapsed ? "今天" : "\(event.statusLabel) · 天").font(.system(size: 9)).foregroundStyle(Aura.secondary)
+            .frame(width: 53, height: 55).background(event.kind == .countdown ? Aura.mist : Color(hex: "F6EAE0"),
+                                                   in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(event.title).font(.body.weight(.medium)).lineLimit(2)
+                if event.kind == .elapsed || event.daysRemaining < 0 {
+                    Text(event.statusLabel).font(.caption2).foregroundStyle(Aura.secondary)
+                }
             }
-        }.padding(15).hyperGlass(radius: 24).accessibilityElement(children: .combine)
+            if event.reminderEnabled == true { Image(systemName: "bell").font(.caption).foregroundStyle(Aura.secondary) }
+            Spacer(minLength: 3)
+            if event.headlineDays == 0 { Text("今天").font(.headline).foregroundStyle(Aura.sea) }
+            else {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(event.headlineDays)").font(.title2.monospacedDigit())
+                    Text("天").font(.caption)
+                }.fixedSize()
+            }
+        }
+        .foregroundStyle(Aura.ink).padding(.vertical, 8)
+        .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }

@@ -64,7 +64,12 @@ struct LocalPhoto: View {
                 else { Aura.heroGradient.overlay { Image(systemName: "photo").foregroundStyle(.white.opacity(0.5)) } }
             }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
         }
-        .task(id: name) { image = await ImageStore.load(named: name, maxPixels: maxPixels) }
+        .task(id: name) {
+            image = nil
+            let loaded = await ImageStore.load(named: name, maxPixels: maxPixels)
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
         .accessibilityHidden(true)
     }
 }
@@ -74,13 +79,17 @@ struct HeroBackground: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Aura.heroGradient
-                Circle().fill(Color(hex: "FFE6C6")).frame(width: geo.size.width * 0.45)
-                    .blur(radius: 1).offset(x: geo.size.width * 0.23, y: -35)
-                Ellipse().fill(Color(hex: "8B82A6").opacity(0.65)).frame(width: geo.size.width * 1.8, height: 210).rotationEffect(.degrees(-17)).offset(x: 40, y: 130)
-                Ellipse().fill(Color(hex: "5E6689").opacity(0.8)).frame(width: geo.size.width * 1.8, height: 180).rotationEffect(.degrees(13)).offset(x: -30, y: 200)
-                if imageName != nil { LocalPhoto(name: imageName) }
-                LinearGradient(colors: [.black.opacity(0.02), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                if let imageName {
+                    LocalPhoto(name: imageName)
+                } else {
+                    Image("CoastalRail").resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.46), location: 0),
+                    .init(color: .black.opacity(0.24), location: 0.55),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
         }.accessibilityHidden(true)
     }

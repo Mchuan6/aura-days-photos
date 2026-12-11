@@ -8,7 +8,7 @@ enum AuraTab: String, CaseIterable {
         switch self { case .days: return "日子"; case .album: return "回忆"; case .ai: return "光影"; case .me: return "我的" }
     }
     var icon: String {
-        switch self { case .days: return "calendar"; case .album: return "photo.stack"; case .ai: return "wand.and.stars"; case .me: return "person.crop.circle" }
+        switch self { case .days: return "calendar"; case .album: return "photo"; case .ai: return "sun.max"; case .me: return "person" }
     }
 }
 
@@ -28,7 +28,7 @@ struct ContentView: View {
             MeView(openAlbum: { tab = .album }).tabPage(tab == .me)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            glassDock.padding(.horizontal, 28).padding(.top, 10).padding(.bottom, 8)
+            glassDock.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 4)
                 .frame(maxWidth: 500).frame(maxWidth: .infinity)
         }
         .background(Aura.background)
@@ -60,11 +60,11 @@ struct ContentView: View {
                         Image(systemName: item.icon).font(.system(size: 19, weight: tab == item ? .semibold : .regular))
                             .symbolEffect(.bounce, options: .nonRepeating, value: !reduceMotion && tab == item)
                         Text(item.title).font(.system(size: 10, weight: .semibold))
-                    }.foregroundStyle(tab == item ? Aura.violet : Aura.secondary)
-                        .frame(maxWidth: .infinity).frame(height: 55)
+                    }.foregroundStyle(tab == item ? Aura.sea : Aura.secondary)
+                        .frame(maxWidth: .infinity).frame(height: 49)
                         .background {
                             if tab == item {
-                                Capsule().fill(Aura.violet.opacity(0.1)).matchedGeometryEffect(id: "selection", in: dock)
+                                Capsule().fill(Aura.sea.opacity(0.1)).matchedGeometryEffect(id: "selection", in: dock)
                             }
                         }
                 }.buttonStyle(BounceButtonStyle()).accessibilityAddTraits(tab == item ? .isSelected : [])
@@ -83,7 +83,6 @@ struct MeView: View {
     @EnvironmentObject private var store: AuraStore
     var openAlbum: () -> Void = {}
     @AppStorage("aura.haptics") private var haptics = true
-    @AppStorage("aura.appearance") private var appearance = "light"
     @State private var showAPI = false
     @State private var importFile = false
     @State private var exportURL: URL?
@@ -95,8 +94,7 @@ struct MeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 25) {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("A LITTLE ABOUT YOU").font(.caption2.bold()).tracking(3).foregroundStyle(Aura.violet)
-                        Text("你的时光收藏室").font(.largeTitle.bold())
+                        Text("我的").font(.largeTitle.bold())
                     }.auraEntrance()
                     profile.auraEntrance(1)
                     VStack(spacing: 0) {
@@ -112,16 +110,11 @@ struct MeView: View {
                         row("square.and.arrow.down", "导入日子备份", "合并日子，自动跳过相同 ID") { importFile = true }
                     }.hyperGlass().auraEntrance(2)
                     VStack(alignment: .leading, spacing: 18) {
-                        Toggle(isOn: $haptics) { Label("轻触反馈", systemImage: "hand.tap") }.tint(Aura.violet)
-                        Divider()
-                        Picker(selection: $appearance) {
-                            Text("浅色").tag("light")
-                            Text("深色").tag("dark")
-                            Text("跟随系统").tag("system")
-                        } label: { Label("外观", systemImage: "circle.lefthalf.filled") }
+                        Toggle(isOn: $haptics) { Label("轻触反馈", systemImage: "hand.tap") }.tint(Aura.sea)
+
                     }.font(.subheadline).padding(20).hyperGlass().auraEntrance(3)
                     Button { showAbout = true } label: {
-                        Label("关于奥拉时光 2.0", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
+                        Label("关于奥拉时光 2.1", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
                     }.padding(.vertical, 10)
                     Text("照片与日子保存在这台设备。仅在你使用 AI 功能时，相关文字或所选照片才会发送到对应服务。备份文件不包含照片或密钥。")
                         .font(.caption).foregroundStyle(Aura.secondary).lineSpacing(5)
@@ -135,16 +128,16 @@ struct MeView: View {
                 }
                 .alert("奥拉时光 · Aura", isPresented: $showAbout) {
                     Button("好") {}
-                } message: { Text("2.0 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
+                } message: { Text("2.1 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
         }
     }
 
     private var profile: some View {
         HStack(spacing: 18) {
-            Image(systemName: "sparkles").font(.system(size: 32, weight: .light)).foregroundStyle(Aura.violet)
-                .frame(width: 76, height: 84).background(Aura.violet.opacity(0.08), in: RoundedRectangle(cornerRadius: 25))
+            Image(systemName: "sparkles").font(.system(size: 32, weight: .light)).foregroundStyle(Aura.sea)
+                .frame(width: 76, height: 84).background(Aura.sea.opacity(0.08), in: RoundedRectangle(cornerRadius: 25))
             VStack(alignment: .leading, spacing: 9) {
-                Text("每一份珍惜，都算数").font(.headline)
+                Text("我的收藏").font(.headline)
                 Text("\(store.events.count) 个日子   ·   \(store.photos.count) 份回忆").font(.subheadline).foregroundStyle(Aura.secondary)
                 APIStatusDot(connected: store.apiConnected)
             }
@@ -154,7 +147,7 @@ struct MeView: View {
     private func row(_ icon: String, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 13) {
-                Image(systemName: icon).foregroundStyle(Aura.violet).frame(width: 28)
+                Image(systemName: icon).foregroundStyle(Aura.sea).frame(width: 28)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title).foregroundStyle(Aura.ink).font(.subheadline.weight(.medium))
                     Text(subtitle).font(.caption2).foregroundStyle(Aura.secondary)

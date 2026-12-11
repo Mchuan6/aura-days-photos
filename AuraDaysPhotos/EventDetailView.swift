@@ -20,7 +20,7 @@ struct EventDetailView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 27) {
-                    EventHeroCard(event: current, photoCount: photos.count).auraEntrance()
+                    EventHeroCard(event: current).auraEntrance()
                     if current.kind != .elapsed && current.daysRemaining > 0 {
                         LiveCountdown(target: Calendar.current.startOfDay(for: current.effectiveTarget)).auraEntrance(1)
                     }
@@ -59,7 +59,7 @@ struct EventDetailView: View {
     private var copyCard: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Image(systemName: "sparkles").foregroundStyle(Aura.violet)
+                Image(systemName: "sparkles").foregroundStyle(Aura.sea)
                 Text("时光私语").font(.headline)
                 Spacer()
                 Text(store.apiConnected ? "灵感随记" : "本地灵感").font(.system(size: 9)).foregroundStyle(Aura.secondary)
@@ -67,13 +67,13 @@ struct EventDetailView: View {
             Text(store.copy(for: current)).font(.system(.body, design: .serif)).lineSpacing(8).textSelection(.enabled)
             HStack(spacing: 8) {
                 TextField("记下此刻心情…", text: $mood).font(.subheadline).onChange(of: mood) { _, value in mood = String(value.prefix(500)) }
-                if store.isGeneratingCopy { ProgressView().tint(Aura.violet) }
+                if store.isGeneratingCopy { ProgressView().tint(Aura.sea) }
                 else {
                     Button {
                         Haptics.tap(); Task { await store.regenerateCopy(for: current, mood: mood) }
-                    } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Aura.violet).frame(width: 44, height: 44) }.accessibilityLabel("换一段时光私语")
+                    } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Aura.sea).frame(width: 44, height: 44) }.accessibilityLabel("换一段时光私语")
                 }
-            }.padding(.leading, 14).background(Aura.violet.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+            }.padding(.leading, 14).background(Aura.sea.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
             if store.apiConnected { Text("点击换一段时，会将日子信息与输入心情发送给 AI 服务。").font(.caption2).foregroundStyle(Aura.secondary) }
         }.padding(23).hyperGlass()
     }
@@ -81,14 +81,14 @@ struct EventDetailView: View {
         VStack(alignment: .leading, spacing: 17) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("把回忆，叠成一叠").font(.headline)
+                    Text("关联回忆").font(.headline)
                     Text("\(photos.count) 份与这一天有关的瞬间").font(.caption).foregroundStyle(Aura.secondary)
                 }
                 Spacer()
                 PhotoImportButton(eventID: event.id)
             }
             if photos.isEmpty {
-                AuraEmptyState(icon: "rectangle.stack", title: "第一张回忆，会是什么？", message: "点击 + 导入照片，它们会在这里叠成卡片。")
+                AuraEmptyState(icon: "rectangle.stack", title: "还没有关联照片", message: "点击 + 导入照片，它们会在这里叠成卡片。")
                     .hyperGlass()
             } else {
                 ZStack {
@@ -116,13 +116,13 @@ struct EventDetailView: View {
                     }
                 }.frame(maxWidth: .infinity).frame(height: 325)
                     .accessibilityAction(named: "下一张回忆") { if !photos.isEmpty { cardIndex = (cardIndex + 1) % photos.count } }
-                Button { showAlbum = true } label: { Label("查看全部 · 左右轻拨翻看", systemImage: "rectangle.stack").font(.caption).foregroundStyle(Aura.violet).frame(maxWidth: .infinity) }.padding(.vertical, 8)
+                Button { showAlbum = true } label: { Label("查看全部 · 左右轻拨翻看", systemImage: "rectangle.stack").font(.caption).foregroundStyle(Aura.sea).frame(maxWidth: .infinity) }.padding(.vertical, 8)
             }
         }
     }
     private var milestones: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("一路走来的印记").font(.headline)
+            Text("时间线").font(.headline)
             milestoneRow("flag", current.kind == .elapsed ? "故事开始" : "开始记录", current.startDate.formatted(date: .abbreviated, time: .omitted), active: false)
             milestoneRow("circle.dotted", "此时此刻", current.kind == .elapsed ? "已经同行 \(current.daysElapsed) 天" : current.daysRemaining > 0 ? "还有 \(current.daysRemaining) 天，慢慢期待" : current.daysRemaining == 0 ? "期待的日子，就是今天" : "已过去 \(abs(current.daysRemaining)) 天，回忆仍在", active: true)
             if current.kind != .elapsed { milestoneRow("sparkles", current.kind == .anniversary ? "下一次纪念" : "约定的那一天", current.targetText, active: false) }
@@ -130,8 +130,8 @@ struct EventDetailView: View {
     }
     private func milestoneRow(_ icon: String, _ title: String, _ subtitle: String, active: Bool) -> some View {
         HStack(spacing: 16) {
-            Image(systemName: icon).foregroundStyle(active ? .white : Aura.violet).frame(width: 38, height: 38)
-                .background(active ? Aura.violet : Aura.violet.opacity(0.08), in: Circle())
+            Image(systemName: icon).foregroundStyle(active ? .white : Aura.sea).frame(width: 38, height: 38)
+                .background(active ? Aura.sea : Aura.sea.opacity(0.08), in: Circle())
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.medium))
                 Text(subtitle).font(.caption).foregroundStyle(Aura.secondary)
@@ -146,11 +146,11 @@ struct LiveCountdown: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let total = max(0, Int(target.timeIntervalSince(context.date)))
             HStack(spacing: 8) {
-                Image(systemName: "clock").foregroundStyle(Aura.violet)
+                Image(systemName: "clock").foregroundStyle(Aura.sea)
                 Text("时光正在靠近").font(.caption).foregroundStyle(Aura.secondary)
                 Spacer()
                 Text(String(format: "%02d : %02d : %02d", total % 86400 / 3600, total % 3600 / 60, total % 60))
-                    .font(.system(.subheadline, design: .monospaced).weight(.medium)).monospacedDigit().foregroundStyle(Aura.violet)
+                    .font(.system(.subheadline, design: .monospaced).weight(.medium)).monospacedDigit().foregroundStyle(Aura.sea)
             }.padding(17).hyperGlass(radius: 19)
         }.accessibilityLabel("目标日 \(target.formatted(date: .abbreviated, time: .omitted))")
     }

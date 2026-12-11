@@ -3,17 +3,17 @@ import UIKit
 
 /// Shared palette, surfaces and motion. All motion respects Reduce Motion.
 enum Aura {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let mist = Color(uiColor: .secondarySystemGroupedBackground)
+    static let background = Color.white
+    static let mist = Color(hex: "F2F7F5")
     static let ink = Color.primary
     static let secondary = Color.secondary
     static let tertiary = Color.secondary.opacity(0.75)
-    static let violet = Color(hex: "7862DD")
-    static let violetSoft = Color(hex: "B1A1EF")
+    static let sea = Color(hex: "076B62")
+    static let seaMist = Color(hex: "A9CFC7")
     static let gold = Color(hex: "DA9E64")
     static let spring = Animation.spring(response: 0.44, dampingFraction: 0.68)
-    static let iridescent = LinearGradient(colors: [.white.opacity(0.8), violetSoft.opacity(0.25), .white.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let heroGradient = LinearGradient(colors: [Color(hex: "E6C9BF"), Color(hex: "BAA6CB"), Color(hex: "747DA8")], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let iridescent = LinearGradient(colors: [.white.opacity(0.8), seaMist.opacity(0.6), .white.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let heroGradient = LinearGradient(colors: [Color(hex: "D5EBE7"), Color(hex: "8BBCBA"), Color(hex: "47777A")], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 extension Color {
@@ -30,11 +30,11 @@ struct HyperGlass: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(reduceTransparency ? AnyShapeStyle(Aura.mist) : AnyShapeStyle(.regularMaterial))
+                    .fill(reduceTransparency ? AnyShapeStyle(Aura.mist) : AnyShapeStyle(.thinMaterial))
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Aura.iridescent, lineWidth: 1))
-            .shadow(color: Aura.violet.opacity(0.045), radius: 18, y: 8)
+            .shadow(color: Color.black.opacity(0.065), radius: 11, y: 4)
     }
 }
 
@@ -42,7 +42,7 @@ extension View {
     func hyperGlass(radius: CGFloat = 28) -> some View { modifier(HyperGlass(radius: radius)) }
     func glassCapsule() -> some View { hyperGlass(radius: 100) }
     func auraPage() -> some View {
-        frame(maxWidth: 680).frame(maxWidth: .infinity).padding(.horizontal, 22)
+        frame(maxWidth: 680).frame(maxWidth: .infinity).padding(.horizontal, 18)
     }
     func auraEntrance(_ index: Int = 0) -> some View { modifier(AuraEntrance(index: index)) }
 }
@@ -105,25 +105,14 @@ struct APIStatusDot: View {
     }
 }
 
-struct GlassProgressBar: View {
-    var progress: Double
-    var body: some View {
-        GeometryReader { geo in
-            Capsule().fill(.white.opacity(0.22)).overlay(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.9)).frame(width: geo.size.width * min(1, max(0, progress)))
-            }
-        }.frame(height: 4).accessibilityLabel("进度 \(Int(progress * 100))%")
-    }
-}
-
 struct AuraEmptyState: View {
     var icon: String
     var title: String
     var message: String
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 32, weight: .light)).foregroundStyle(Aura.violet)
-                .frame(width: 76, height: 76).background(Aura.violet.opacity(0.08), in: RoundedRectangle(cornerRadius: 26))
+            Image(systemName: icon).font(.system(size: 32, weight: .light)).foregroundStyle(Aura.sea)
+                .frame(width: 76, height: 76).background(Aura.sea.opacity(0.08), in: RoundedRectangle(cornerRadius: 26))
             Text(title).font(.title3.bold())
             Text(message).font(.subheadline).foregroundStyle(Aura.secondary).multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity).padding(.vertical, 38).padding(.horizontal, 18)
@@ -138,7 +127,7 @@ struct PrimaryButton: View {
         Button { Haptics.tap(); action() } label: {
             Label(title, systemImage: icon).font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(17)
-                .background(LinearGradient(colors: [Aura.violet, Color(hex: "9782EC")], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 21))
+                .background(LinearGradient(colors: [Aura.sea, Color(hex: "287A72")], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 21))
         }.buttonStyle(BounceButtonStyle())
     }
 }

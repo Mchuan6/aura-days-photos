@@ -32,8 +32,7 @@ struct AIEditView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 25) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("AURA / LIGHT STUDIO").font(.caption2.bold()).tracking(2.5).foregroundStyle(Aura.violet)
-                        Text("给回忆，一点新光").font(.system(size: 28, weight: .bold, design: .rounded))
+                        Text("光影工坊").font(.system(size: 28, weight: .bold, design: .rounded))
                         Text("本地调色，原片始终保留").font(.caption).foregroundStyle(Aura.secondary)
                     }.auraEntrance()
                     photoPreview.auraEntrance(1)
@@ -41,14 +40,14 @@ struct AIEditView: View {
                         looks.auraEntrance(2)
                         HStack(spacing: 12) {
                             Text("浓度").font(.caption).foregroundStyle(Aura.secondary)
-                            Slider(value: $intensity, in: 0...1).tint(Aura.violet).disabled(look == .original)
+                            Slider(value: $intensity, in: 0...1).tint(Aura.sea).disabled(look == .original)
                                 .accessibilityLabel("滤镜浓度")
                             Text("\(Int(intensity * 100))%").font(.caption.monospacedDigit()).frame(width: 40)
                         }.padding(.horizontal, 4)
                         PrimaryButton(title: isRendering ? "正在调色…" : isSaving ? "正在保存…" : "保存到回忆", icon: "square.and.arrow.down") { Task { await save() } }
                             .disabled(isRendering || isWorking || isSaving)
                         Button { showShare = true } label: {
-                            Label("分享图片 / 存储到系统相册", systemImage: "square.and.arrow.up").font(.subheadline).foregroundStyle(Aura.violet).frame(maxWidth: .infinity)
+                            Label("分享图片 / 存储到系统相册", systemImage: "square.and.arrow.up").font(.subheadline).foregroundStyle(Aura.sea).frame(maxWidth: .infinity)
                         }.padding(.vertical, 5).disabled(isRendering)
                         aiCard.auraEntrance(3)
                     } else {
@@ -104,7 +103,7 @@ struct AIEditView: View {
             .overlay(alignment: .bottom) {
                 if image != nil {
                     HStack {
-                        Toggle("对比原片", isOn: $compare).toggleStyle(.button).font(.caption.weight(.medium)).tint(Aura.violet)
+                        Toggle("对比原片", isOn: $compare).toggleStyle(.button).font(.caption.weight(.medium)).tint(Aura.sea)
                             .padding(8).background(.regularMaterial, in: Capsule())
                         Spacer()
                         PhotosPicker(selection: $picker, matching: .images) { Label("换一张", systemImage: "photo").font(.caption.weight(.medium)).padding(12).glassCapsule() }
@@ -119,9 +118,9 @@ struct AIEditView: View {
                     Button { Haptics.tap(); look = item; compare = false } label: {
                         VStack(spacing: 9) {
                             Image(systemName: item.icon).font(.system(size: 22, weight: .light)).frame(width: 57, height: 57)
-                                .background(look == item ? Aura.violet : Aura.violet.opacity(0.07), in: RoundedRectangle(cornerRadius: 19))
-                                .foregroundStyle(look == item ? .white : Aura.violet)
-                            Text(item.rawValue).font(.caption.weight(.medium)).foregroundStyle(look == item ? Aura.violet : Aura.secondary)
+                                .background(look == item ? Aura.sea : Aura.sea.opacity(0.07), in: RoundedRectangle(cornerRadius: 19))
+                                .foregroundStyle(look == item ? .white : Aura.sea)
+                            Text(item.rawValue).font(.caption.weight(.medium)).foregroundStyle(look == item ? Aura.sea : Aura.secondary)
                         }
                     }.buttonStyle(BounceButtonStyle()).accessibilityAddTraits(look == item ? .isSelected : [])
                 }
@@ -133,23 +132,23 @@ struct AIEditView: View {
             HStack {
                 Label("AI 照片建议", systemImage: "sparkles").font(.headline)
                 Spacer()
-                Button("设置") { showAPI = true }.font(.caption).foregroundStyle(Aura.violet)
+                Button("设置") { showAPI = true }.font(.caption).foregroundStyle(Aura.sea)
             }
             Text("想听听这张照片的另一种可能？GPT-4o 可以分析光线、构图与色彩，提供文字建议。")
                 .font(.subheadline).foregroundStyle(Aura.secondary).lineSpacing(4)
             TextField("想问些什么？", text: $instruction, axis: .vertical).font(.subheadline).lineLimit(2...4)
                 .onChange(of: instruction) { _, value in instruction = String(value.prefix(800)) }
-                .padding(14).background(Aura.violet.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+                .padding(14).background(Aura.sea.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
             Button {
                 if isWorking { aiTask?.cancel() }
                 else if KeychainStore.shared.read("openai_api_key").isEmpty { showAPI = true }
                 else { confirmAI = true }
             } label: {
                 HStack {
-                    if isWorking { ProgressView().tint(Aura.violet) }
+                    if isWorking { ProgressView().tint(Aura.sea) }
                     Text(isWorking ? "取消请求" : "获取照片建议").font(.subheadline.weight(.semibold))
                     Image(systemName: isWorking ? "xmark" : "arrow.up.right")
-                }.foregroundStyle(Aura.violet).frame(maxWidth: .infinity).padding(.vertical, 10)
+                }.foregroundStyle(Aura.sea).frame(maxWidth: .infinity).padding(.vertical, 10)
             }.disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if !result.isEmpty { Divider(); Text(result).font(.subheadline).lineSpacing(6).textSelection(.enabled) }
         }.padding(22).hyperGlass()

@@ -39,10 +39,6 @@ struct AddEventView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("MAKE IT MEMORABLE").font(.caption2.bold()).tracking(3).foregroundStyle(Aura.violet)
-                        Text(event == nil ? "留一份期待给未来" : "让这一天更特别").font(.title2.bold())
-                    }.padding(.top, 8)
                     VStack(alignment: .leading, spacing: 18) {
                         TextField("给这个日子起个名字", text: $title).font(.title3.bold()).onChange(of: title) { _, value in title = String(value.prefix(60)) }
                         Divider()
@@ -55,7 +51,7 @@ struct AddEventView: View {
                             ForEach(emojis, id: \.self) { item in
                                 Button { Haptics.tap(); withAnimation(reduceMotion ? nil : Aura.spring) { emoji = item } } label: {
                                     Text(item).font(.title2).frame(maxWidth: .infinity).frame(height: 44)
-                                        .background(emoji == item ? Aura.violet.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 14))
+                                        .background(emoji == item ? Aura.sea.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 14))
                                         .scaleEffect(emoji == item ? 1.1 : 1)
                                 }.buttonStyle(BounceButtonStyle()).accessibilityLabel(item).accessibilityAddTraits(emoji == item ? .isSelected : [])
                             }
@@ -73,12 +69,12 @@ struct AddEventView: View {
                             DatePicker("开始日期", selection: $date, in: ...Date(), displayedComponents: .date).font(.subheadline)
                         } else { DatePicker("目标日期", selection: $date, displayedComponents: .date).font(.subheadline) }
                         Divider()
-                        Toggle("置顶到首页", isOn: $pinned).font(.subheadline).tint(Aura.violet)
+                        Toggle("置顶到首页", isOn: $pinned).font(.subheadline).tint(Aura.sea)
                     }.padding(20).hyperGlass()
                     coverSection
                     if kind != .elapsed {
                         VStack(alignment: .leading, spacing: 14) {
-                            Toggle("在那天提醒我", isOn: $remind).tint(Aura.violet)
+                            Toggle("在那天提醒我", isOn: $remind).tint(Aura.sea)
                             if remind { DatePicker("提醒时间", selection: $reminderTime, displayedComponents: .hourAndMinute) }
                             Text("仅在开启时请求通知权限，关闭后会移除这一天的提醒。通知由系统发送，受系统专注模式影响。")
                                 .font(.caption).foregroundStyle(Aura.secondary)
@@ -166,12 +162,12 @@ struct APISettingsView: View {
                 }
                 Section("DeepSeek · 时光文案") {
                     SecureField("API Key", text: $deepseek).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if hasDeepseek { Label("已配置 · 留空保留现有密钥", systemImage: "checkmark.shield").font(.caption).foregroundStyle(Aura.violet) }
+                    if hasDeepseek { Label("已配置 · 留空保留现有密钥", systemImage: "checkmark.shield").font(.caption).foregroundStyle(Aura.sea) }
                     Link("前往 DeepSeek 平台", destination: URL(string: "https://platform.deepseek.com")!)
                 }
                 Section("OpenAI · 文案与照片建议") {
                     SecureField("API Key", text: $openai).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if hasOpenai { Label("已配置 · 留空保留现有密钥", systemImage: "checkmark.shield").font(.caption).foregroundStyle(Aura.violet) }
+                    if hasOpenai { Label("已配置 · 留空保留现有密钥", systemImage: "checkmark.shield").font(.caption).foregroundStyle(Aura.sea) }
                     Link("前往 OpenAI 平台", destination: URL(string: "https://platform.openai.com")!)
                 }
                 Section {
@@ -180,7 +176,7 @@ struct APISettingsView: View {
                 } footer: {
                     Text("密钥保存在系统钥匙串，不写入备份或日志。状态仅表示已配置，不代表已验证连接。使用 AI 时，密钥会通过 HTTPS 发送给对应服务进行身份验证。")
                 }
-            }.navigationTitle("AI 设置").navigationBarTitleDisplayMode(.inline)
+            }.scrollContentBackground(.hidden).background(Aura.background).navigationTitle("AI 设置").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
                 .onAppear { refresh() }
                 .alert("AI 设置", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
