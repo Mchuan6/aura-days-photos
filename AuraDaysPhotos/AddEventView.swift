@@ -42,7 +42,7 @@ struct AddEventView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         TextField("给这个日子起个名字", text: $title).font(.title3.bold()).onChange(of: title) { _, value in title = String(value.prefix(60)) }
                         Divider()
-                        TextField("写一句备注，可留空", text: $subtitle, axis: .vertical).font(.subheadline).lineLimit(2...4)
+                        TextField("写下这一天的手记，可留空", text: $subtitle, axis: .vertical).font(.subheadline).lineLimit(2...4)
                             .onChange(of: subtitle) { _, value in subtitle = String(value.prefix(300)) }
                     }.padding(21).hyperGlass()
                     VStack(alignment: .leading, spacing: 15) {

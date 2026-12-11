@@ -84,7 +84,7 @@ enum SampleData {
             targetDate: daysFromNow(14),
             kind: .countdown,
             startDate: daysAgo(76),
-            subtitle: "沿海岸线出发",
+            subtitle: "等海风吹过站台，我们就出发。",
             photoCount: 0,
             isPinned: true, isSample: true
         )

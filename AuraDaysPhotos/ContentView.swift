@@ -32,11 +32,18 @@ struct ContentView: View {
                 .frame(maxWidth: 500).frame(maxWidth: .infinity)
         }
         .background(Aura.background)
-        .sheet(item: $selectedEvent) { event in EventDetailView(event: event) }
-        .alert("温馨提示", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
+        .fullScreenCover(item: $selectedEvent) { event in EventDetailView(event: event) }
+        .alert("温馨提示", isPresented: Binding(get: { store.notice != nil && selectedEvent == nil }, set: { if !$0 { store.notice = nil } })) {
             Button("知道了") { store.notice = nil }
         } message: { Text(store.notice ?? "") }
-        .task { await store.rescheduleReminders() }
+        .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-detail"), let event = store.pinned {
+                selectedEvent = event
+            }
+            #endif
+            await store.rescheduleReminders()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             Task { await store.rescheduleReminders() }
         }
@@ -114,7 +121,7 @@ struct MeView: View {
 
                     }.font(.subheadline).padding(20).hyperGlass().auraEntrance(3)
                     Button { showAbout = true } label: {
-                        Label("关于奥拉时光 2.1", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
+                        Label("关于奥拉时光 2.2", systemImage: "info.circle").font(.footnote).foregroundStyle(Aura.secondary).frame(maxWidth: .infinity)
                     }.padding(.vertical, 10)
                     Text("照片与日子保存在这台设备。仅在你使用 AI 功能时，相关文字或所选照片才会发送到对应服务。备份文件不包含照片或密钥。")
                         .font(.caption).foregroundStyle(Aura.secondary).lineSpacing(5)
@@ -128,7 +135,7 @@ struct MeView: View {
                 }
                 .alert("奥拉时光 · Aura", isPresented: $showAbout) {
                     Button("好") {}
-                } message: { Text("2.1 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
+                } message: { Text("2.2 · 珍惜当下，收藏期待。\n\n原生 SwiftUI，本地照片与日子，减少动态效果与减少透明度支持。AI 功能需要自行配置密钥，联网调用可能产生服务费用。") }
         }
     }
 

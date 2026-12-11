@@ -16,3 +16,8 @@ xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays
 sleep 3
 mkdir -p screenshots
 xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/home.png
+
+xcrun simctl terminate "$SIMULATOR_UDID" com.chuan.auradays
+xcrun simctl launch "$SIMULATOR_UDID" com.chuan.auradays --preview-detail
+sleep 3
+xcrun simctl io "$SIMULATOR_UDID" screenshot screenshots/detail.png

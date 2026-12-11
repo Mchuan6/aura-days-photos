@@ -6,12 +6,12 @@ import ImageIO
 enum ImageStore {
     private static let cache: NSCache<NSString, UIImage> = {
         let value = NSCache<NSString, UIImage>()
-        value.totalCostLimit = 40 * 1024 * 1024
+        value.totalCostLimit = 128 * 1024 * 1024
         return value
     }()
     private static var directory: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     static func save(_ image: UIImage) -> String? {
-        guard let data = image.jpegData(compressionQuality: 0.88) else { return nil }
+        guard let data = image.jpegData(compressionQuality: 0.95) else { return nil }
         let name = "aura-\(UUID().uuidString).jpg"
         do { try data.write(to: directory.appendingPathComponent(name), options: [.atomic, .completeFileProtection]); return name }
         catch { return nil }
@@ -41,7 +41,7 @@ enum ImageStore {
         guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return nil }
         return await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-            return thumbnail(source, maxPixels: 2400)
+            return thumbnail(source, maxPixels: 4096)
         }.value
     }
     private static func thumbnail(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
